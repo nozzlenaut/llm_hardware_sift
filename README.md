@@ -15,7 +15,7 @@ median is shown; `n` is the number of accepted results for that model.
 <!-- BEGIN GENERATED RESULTS TABLE -->
 | Model | RTX 3060 12 GB (CUDA) | ROG Ally Z1 Extreme (Vulkan) | MacBook Air M2 8 GB (Metal) | Raspberry Pi 5 8 GB (CPU) |
 |---|---:|---:|---:|---:|
-| 0.6B | 327.10 tok/s | 160.97 tok/s · n=2 | 48.80 tok/s | 25.47 tok/s |
+| 0.6B | 327.10 tok/s | 164.95 tok/s · n=3 | 48.80 tok/s | 25.47 tok/s |
 | 1.7B | 198.31 tok/s | 68.48 tok/s · n=2 | 22.43 tok/s | 9.46 tok/s |
 | 4B | 97.58 tok/s | 30.32 tok/s · n=2 | 10.20 tok/s | 3.72 tok/s |
 | 8B | 61.70 tok/s | 16.49 tok/s · n=2 | Standard benchmark failed | System reboot during benchmark |
