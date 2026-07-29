@@ -22,6 +22,7 @@ from zipfile import ZipFile
 import requests
 
 from .models import BenchmarkCase
+from .process import hidden_window_kwargs
 from .version import USER_AGENT
 
 GITHUB_LATEST_RELEASE = (
@@ -60,6 +61,7 @@ def is_rosetta_translated() -> bool:
             text=True,
             timeout=5,
             check=False,
+            **hidden_window_kwargs(),
         )
     except (OSError, subprocess.SubprocessError):
         return False
@@ -448,7 +450,13 @@ def _linux_build_commands(
 
 def _run_build_step(command: list[str], label: str, cwd: Path | None = None) -> None:
     try:
-        completed = subprocess.run(command, cwd=cwd, text=True, check=False)
+        completed = subprocess.run(
+            command,
+            cwd=cwd,
+            text=True,
+            check=False,
+            **hidden_window_kwargs(),
+        )
     except OSError as exc:
         raise LlamaBenchError(f"Could not {label}: {exc}") from exc
     if completed.returncode != 0:
@@ -485,6 +493,7 @@ def _build_macos_llama_cpp(tag: str, force: bool = False) -> Path:
             text=True,
             timeout=10,
             check=False,
+            **hidden_window_kwargs(),
         )
     except (OSError, subprocess.SubprocessError) as exc:
         raise LlamaBenchError(
@@ -674,6 +683,7 @@ def _probe_llama_bench(executable: Path) -> tuple[bool, str]:
             check=False,
             cwd=executable.resolve().parent,
             env=_runtime_environment(executable.resolve()),
+            **hidden_window_kwargs(),
         )
     except (OSError, subprocess.SubprocessError) as exc:
         return False, str(exc)
@@ -908,6 +918,7 @@ def list_devices(executable: Path) -> str:
             check=False,
             cwd=executable.parent,
             env=_runtime_environment(executable),
+            **hidden_window_kwargs(),
         )
     except (OSError, subprocess.SubprocessError) as exc:
         raise LlamaBenchError(f"Could not run llama-bench: {exc}") from exc
@@ -1017,6 +1028,7 @@ def run_standard_benchmark(
                 bufsize=1,
                 cwd=resolved_executable.parent,
                 env=_runtime_environment(resolved_executable),
+                **hidden_window_kwargs(),
             )
         except OSError as exc:
             raise LlamaBenchError(f"Could not run llama-bench: {exc}") from exc

@@ -1,8 +1,8 @@
 {
   "ladder_id": "qwen3-dense-q4km-v1",
-  "version": "1.0.0",
-  "title": "Qwen3 Dense Q4_K_M Ladder",
-  "description": "Exact Qwen3 dense GGUF files, ordered from smallest to largest for cross-hardware comparison.",
+  "version": "1.1.0",
+  "title": "Qwen3 Dense Q4_K_M Ladder + 72B Homelab Extension",
+  "description": "Exact Qwen3 dense GGUF files through 32B, plus a default-off Qwen2.5 72B dense homelab capacity tier.",
   "architecture": "dense",
   "models": [
     {
@@ -88,6 +88,21 @@
       "sha256": "efd971561896866f0e910cce52761ca77b1b138090c7f15fe284676d57d1f689",
       "size_bytes": 19762149024,
       "license": "Apache-2.0"
+    },
+    {
+      "model_id": "qwen2.5-72b-instruct-q4km-homelab",
+      "order": 7,
+      "display_name": "Qwen2.5 72B Instruct Q4_K_M",
+      "family": "Qwen2.5",
+      "parameters_billion": 72.0,
+      "quantization": "Q4_K_M",
+      "repository": "bartowski/Qwen2.5-72B-Instruct-GGUF",
+      "revision": "2424239c1f328c73879222607dfc752517200588",
+      "file_name": "Qwen2.5-72B-Instruct-Q4_K_M.gguf",
+      "sha256": "e4c8fad16946be8cf0bbf67eb8f4e18fc7415a5a6d2854b4cda453edb4082545",
+      "size_bytes": 47415715488,
+      "license": "qwen",
+      "optional": true
     }
   ]
 }

@@ -6,20 +6,27 @@ Its main purpose is hardware-upgrade comparison:
 
 > Benchmark the machine you have, then compare it with the hardware you are considering.
 
-## Initial validation dataset
+## Comparison dataset
 
-Median text-generation speed (`tg128`) from the exact same Qwen3 Q4_K_M ladder and `standard-v1` profile:
+Median text-generation speed (`tg128`) from the exact same Qwen3 Q4_K_M
+ladder and `standard-v1` profile. Matching hardware runs are grouped and the
+median is shown; `n` is the number of accepted results for that model.
 
+<!-- BEGIN GENERATED RESULTS TABLE -->
 | Model | RTX 3060 12 GB (CUDA) | ROG Ally Z1 Extreme (Vulkan) | MacBook Air M2 8 GB (Metal) | Raspberry Pi 5 8 GB (CPU) |
 |---|---:|---:|---:|---:|
-| 0.6B | 327.10 tok/s | 165.95 tok/s | 48.80 tok/s | 25.47 tok/s |
-| 1.7B | 198.31 tok/s | 68.06 tok/s | 22.43 tok/s | 9.46 tok/s |
-| 4B | 97.58 tok/s | 30.67 tok/s | 10.20 tok/s | 3.72 tok/s |
-| 8B | 61.70 tok/s | 17.16 tok/s | Standard benchmark failed | System reboot during benchmark |
-| 14B | 35.50 tok/s | 9.44 tok/s | Not reached | Not reached |
+| 0.6B | 327.10 tok/s | 160.97 tok/s · n=2 | 48.80 tok/s | 25.47 tok/s |
+| 1.7B | 198.31 tok/s | 68.48 tok/s · n=2 | 22.43 tok/s | 9.46 tok/s |
+| 4B | 97.58 tok/s | 30.32 tok/s · n=2 | 10.20 tok/s | 3.72 tok/s |
+| 8B | 61.70 tok/s | 16.49 tok/s · n=2 | Standard benchmark failed | System reboot during benchmark |
+| 14B | 35.50 tok/s | 9.40 tok/s · n=2 | Not reached | Not reached |
 | 32B | 2.40 tok/s | Out of device memory | Not reached | Not reached |
+<!-- END GENERATED RESULTS TABLE -->
 
-These are early internal validation runs. They prove the cross-platform workflow and capacity-boundary recording; the ROG Ally will be rerun through the first GUI build as the initial repeatability and submission test.
+The v0.4.4 internal validation summary is retained as the starting dataset.
+Reviewed normalized submissions are stored separately and never overwrite an
+earlier run. The first GUI Ally submission is grouped with the original Ally
+validation run to show repeatability rather than replacing it.
 
 The project does **not** create an overall score or decide whether a result is good. It records the raw measurements so people can sort, filter, and compare by what matters to them.
 
@@ -44,10 +51,11 @@ That makes it possible to see both **how much faster an upgrade is** and **which
 
 That includes discrete GPUs, integrated AMD APUs, Apple Silicon, CPU-only machines, handheld PCs, multi-GPU systems, and dedicated AI appliances. On integrated systems, the exact APU or chip is a primary field—not a generic label such as “AMD Radeon Graphics.”
 
-## Current status: v0.5.0-alpha.1 GUI test build
+## Current status: v0.5.0-alpha.2 GUI test build
 
-Version 0.5.0-alpha.1 adds the first single-window benchmark application while
-retaining the command-line runner. The GUI includes:
+Version 0.5.0-alpha.2 includes the first single-window benchmark application,
+the initial ROG Ally usability fixes, and an optional high-memory extension
+while retaining the command-line runner. The GUI includes:
 
 - friendly hardware, installed-memory, usable-memory, and accelerator status
 - automatic backend recommendation, installation, and validation
@@ -141,7 +149,7 @@ Then:
 
 ## Ordered model ladder
 
-The default ladder is:
+The default, directly comparable Qwen3 ladder is:
 
 1. Qwen3 0.6B Q4_K_M
 2. Qwen3 1.7B Q4_K_M
@@ -149,6 +157,19 @@ The default ladder is:
 4. Qwen3 8B Q4_K_M
 5. Qwen3 14B Q4_K_M
 6. Qwen3 32B Q4_K_M
+
+An optional **Homelab · 72B** tier uses the exact Qwen2.5 72B Instruct
+Q4_K_M file (44.16 GiB). It is visible in the GUI but remains outside the
+default range, which still ends at 32B. Selecting it shows a warning before
+anything is downloaded.
+
+This extension is intended for high-memory systems such as unified-memory Macs,
+128 GB Strix Halo machines, and larger CPU or multi-GPU homelabs. It answers
+whether the machine can load and run one large dense model. Because Qwen3 dense
+has no 72B release, the extension changes to Qwen2.5 and must not be treated as
+a perfectly continuous Qwen3 performance curve. It also does not prove that
+multiple models can run concurrently; that needs a separate concurrency
+profile.
 
 The behavior is intentionally sequential:
 
@@ -174,6 +195,7 @@ Start or stop at a selected tier:
 ```text
 llm-sift benchmark-suite --start-at qwen3-14b-q4km
 llm-sift benchmark-suite --max-model qwen3-8b-q4km
+llm-sift benchmark-suite --start-at qwen2.5-72b-instruct-q4km-homelab
 ```
 
 ## Standard benchmark profile
@@ -198,7 +220,12 @@ The headline values are median `pp2048` and median `tg128`. Individual samples r
 - No usernames, computer names, serial numbers, MAC addresses, or full local paths in shareable results.
 - Model files are never committed to the repository.
 - Exact model sources and hashes live in readable JSON manifests.
-- Benchmark commands, parsing, validation, and future aggregation remain public and auditable.
+- Benchmark commands, parsing, validation, and aggregation remain public and auditable.
+
+New GitHub result-submission issues are checked against the pinned model hashes
+and `standard-v1` settings. Valid records are stored on a new branch, the table
+is regenerated, and a draft pull request is opened for maintainer review. The
+automation never silently merges a public submission.
 
 See [Privacy](docs/PRIVACY.md), [Methodology](docs/METHODOLOGY.md), [Roadmap](ROADMAP.md), and [Contributing](CONTRIBUTING.md).
 
@@ -208,6 +235,7 @@ See [Privacy](docs/PRIVACY.md), [Methodology](docs/METHODOLOGY.md), [Roadmap](RO
 app/                    runner, downloader, parser, API, schemas
 benchmark_profiles/     locked test settings
 model_ladders/          exact model files, order, sizes, hashes
+data/                   accepted results and retained validation summary
 models/                 temporary downloads; ignored by Git
 results/                local results; ignored by Git
 scripts/                readable setup helpers

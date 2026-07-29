@@ -2,9 +2,10 @@
 
 ## v0.5 — release-readiness GUI
 
-The first GUI test build is implemented in v0.5.0-alpha.1. The remaining work
-is real-hardware validation, fixes from that run, and packaging for public
-release.
+The first GUI test build shipped in v0.5.0-alpha.1. Alpha 2 incorporates the
+initial ROG Ally usability fixes and an optional 72B homelab extension. The
+first Ally GUI run is imported and repeatable. The remaining work is an alpha-2
+smoke test and portable packaging for public release.
 
 - [x] One-window benchmark application
 - [x] Automatic Python/dependency and llama.cpp backend setup
@@ -18,12 +19,20 @@ release.
 - [x] Open/export results
 - [x] Privacy preview before submission
 - [x] GitHub test submission flow
-- [ ] Fresh ROG Ally validation and repeatability comparison
+- [x] Reviewed result importer and generated comparison table
+- [x] Duplicate-machine median with per-model run count
+- [x] Draft-PR automation for new GitHub submissions
+- [x] Default-off 72B homelab capacity tier for 64 GB+ systems
+- [x] Fresh ROG Ally validation and repeatability comparison
 - [ ] Portable Windows release packaging after the Ally fixes
 
 ## First end-to-end validation
 
-Run the GUI build on the ASUS ROG Ally and compare against the existing standardized Vulkan baseline. The test should verify setup, repeatability, local storage, the 32B out-of-memory boundary, privacy review, and GitHub submission.
+The alpha-1 GUI build ran on the ASUS ROG Ally through 14B, saved five local
+results, passed privacy review, and submitted them through GitHub Issue #1.
+Their median absolute difference from the earlier standardized Vulkan baseline
+was 3.6%. The known 32B out-of-memory boundary remains recorded from the earlier
+Ally validation; it was intentionally not downloaded again during this pass.
 
 ## Later
 

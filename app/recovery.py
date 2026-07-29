@@ -29,6 +29,19 @@ def find_resume_model_id(
     attempts = payload.get("attempts")
     if not isinstance(attempts, list):
         attempts = []
+    selected_ids = payload.get("selected_model_ids")
+    if isinstance(selected_ids, list):
+        selected = [
+            by_id[str(model_id)]
+            for model_id in selected_ids
+            if str(model_id) in by_id
+        ]
+    else:
+        # Older checkpoints did not record their selected range. Keep their
+        # recovery behavior on the standard tiers so a completed 32B run does
+        # not unexpectedly opt into a very large extension download.
+        selected = ladder.default_models()
+    selected_ids_set = {model.model_id for model in selected}
 
     candidate = None
     if attempts:
@@ -37,10 +50,14 @@ def find_resume_model_id(
         if last_model:
             if last.get("status") == "completed":
                 candidate = next(
-                    (model for model in models if model.order > last_model.order),
+                    (
+                        model
+                        for model in selected
+                        if model.order > last_model.order
+                    ),
                     None,
                 )
-            else:
+            elif last_model.model_id in selected_ids_set:
                 candidate = last_model
 
     partial_models = [

@@ -11,6 +11,7 @@ from app.model_ladder import (
     load_ladder,
     verify_model_file,
 )
+from app.runner import _filter_ladder_models
 
 
 class FakeResponse:
@@ -67,6 +68,33 @@ def test_default_ladder_is_ordered_and_exact() -> None:
     assert all(len(model.sha256) == 64 for model in models)
 
 
+def test_homelab_extension_is_exact_and_not_in_default_run() -> None:
+    ladder = load_ladder(DEFAULT_LADDER_FILE)
+    defaults = ladder.default_models()
+    extension = ladder.ordered_models()[-1]
+
+    assert defaults[-1].model_id == "qwen3-32b-q4km"
+    assert extension.model_id == "qwen2.5-72b-instruct-q4km-homelab"
+    assert extension.optional is True
+    assert extension.parameters_billion == 72
+    assert extension.size_bytes == 47415715488
+    assert (
+        extension.sha256
+        == "e4c8fad16946be8cf0bbf67eb8f4e18fc7415a5a6d2854b4cda453edb4082545"
+    )
+
+
+def test_cli_default_stops_at_32b_but_extension_can_run_alone() -> None:
+    ladder = load_ladder(DEFAULT_LADDER_FILE)
+    extension_id = "qwen2.5-72b-instruct-q4km-homelab"
+
+    default_models = _filter_ladder_models(ladder, None, None)
+    extension_only = _filter_ladder_models(ladder, extension_id, None)
+
+    assert default_models[-1].model_id == "qwen3-32b-q4km"
+    assert [model.model_id for model in extension_only] == [extension_id]
+
+
 def test_download_model_writes_and_verifies_exact_file(tmp_path: Path) -> None:
     content = b"a very tiny pretend gguf"
     model = tiny_model(content)
@@ -77,6 +105,25 @@ def test_download_model_writes_and_verifies_exact_file(tmp_path: Path) -> None:
     assert result.read_bytes() == content
     assert verify_model_file(result, model)
     assert len(session.calls) == 1
+
+
+def test_transient_download_progress_can_avoid_scrolling_log(tmp_path: Path) -> None:
+    content = b"a very tiny pretend gguf"
+    model = tiny_model(content)
+    log_messages: list[str] = []
+    status_messages: list[str] = []
+
+    download_model(
+        model,
+        tmp_path,
+        session=FakeSession(content),
+        progress=log_messages.append,
+        progress_status=status_messages.append,
+    )
+
+    assert any("100.0%" in message for message in status_messages)
+    assert not any("100.0%" in message for message in log_messages)
+    assert any("Verified model ready" in message for message in log_messages)
 
 
 def test_cached_verified_file_skips_download(tmp_path: Path) -> None:

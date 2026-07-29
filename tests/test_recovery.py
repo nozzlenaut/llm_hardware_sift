@@ -7,9 +7,17 @@ from app.model_ladder import load_ladder
 from app.recovery import find_resume_model_id
 
 
-def write_suite(path: Path, stop_reason, attempts: list[dict[str, str]]) -> None:
+def write_suite(
+    path: Path,
+    stop_reason,
+    attempts: list[dict[str, str]],
+    selected_model_ids: list[str] | None = None,
+) -> None:
+    payload = {"stop_reason": stop_reason, "attempts": attempts}
+    if selected_model_ids is not None:
+        payload["selected_model_ids"] = selected_model_ids
     path.write_text(
-        json.dumps({"stop_reason": stop_reason, "attempts": attempts}),
+        json.dumps(payload),
         encoding="utf-8",
     )
 
@@ -86,3 +94,35 @@ def test_capacity_boundary_is_not_offered_as_interrupted_run(tmp_path: Path) -> 
     )
 
     assert find_resume_model_id(ladder, suite, tmp_path) is None
+
+
+def test_completed_standard_run_does_not_opt_into_homelab_extension(
+    tmp_path: Path,
+) -> None:
+    ladder = load_ladder()
+    suite = tmp_path / "suite.json"
+    write_suite(
+        suite,
+        None,
+        [{"model_id": "qwen3-32b-q4km", "status": "completed"}],
+        [
+            "qwen3-14b-q4km",
+            "qwen3-32b-q4km",
+        ],
+    )
+
+    assert find_resume_model_id(ladder, suite, tmp_path) is None
+
+
+def test_selected_homelab_extension_is_resumable(tmp_path: Path) -> None:
+    ladder = load_ladder()
+    suite = tmp_path / "suite.json"
+    extension_id = "qwen2.5-72b-instruct-q4km-homelab"
+    write_suite(
+        suite,
+        "stopped_after_current",
+        [{"model_id": "qwen3-32b-q4km", "status": "completed"}],
+        ["qwen3-32b-q4km", extension_id],
+    )
+
+    assert find_resume_model_id(ladder, suite, tmp_path) == extension_id

@@ -1,0 +1,61 @@
+name: import result submission
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  import:
+    if: startsWith(github.event.issue.title, 'Result submission:')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: python -m pip install -e .
+      - name: Save issue body safely
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require("fs");
+            const path = require("path");
+            fs.writeFileSync(
+              path.join(process.env.RUNNER_TEMP, "issue-body.md"),
+              context.payload.issue.body || "",
+              "utf8"
+            );
+      - name: Validate and import reviewed JSON
+        run: >-
+          python scripts/import_submission_issue.py
+          --body-file "$RUNNER_TEMP/issue-body.md"
+          --issue-number "${{ github.event.issue.number }}"
+      - name: Open a draft dataset pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_URL: ${{ github.event.issue.html_url }}
+        run: |
+          if [[ -z "$(git status --porcelain)" ]]; then
+            echo "Submission is already present; nothing to publish."
+            exit 0
+          fi
+          branch="submission/issue-${ISSUE_NUMBER}-${GITHUB_RUN_ID}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git add data README.md
+          git commit -m "Import benchmark submission #${ISSUE_NUMBER}"
+          git push --set-upstream origin "$branch"
+          gh pr create \
+            --draft \
+            --base main \
+            --head "$branch" \
+            --title "Import benchmark submission #${ISSUE_NUMBER}" \
+            --body "Validates and imports the normalized records from ${ISSUE_URL}, then rebuilds the comparison table. Review the hardware grouping and result files before merging." \
+            || echo "::warning::The validated branch was pushed, but repository settings prevented automatic draft-PR creation."

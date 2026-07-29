@@ -11,6 +11,7 @@ import requests
 
 from .hardware import detect_hardware
 from .llama_bench import (
+    configured_backend_details,
     LlamaBenchError,
     LlamaBenchRun,
     list_devices,
@@ -252,10 +253,11 @@ def _filter_ladder_models(
         if start_at
         else all_models[0].order
     )
+    default_max_order = ladder.default_models()[-1].order
     max_order = (
         next(model.order for model in all_models if model.model_id == max_model)
         if max_model
-        else all_models[-1].order
+        else max(default_max_order, start_order)
     )
     if start_order > max_order:
         raise ValueError("--start-at cannot come after --max-model in the ladder")
@@ -268,7 +270,8 @@ def _confirm_suite(ladder: ModelLadder, models: Iterable[LadderModel], keep_mode
     print("Models will be downloaded and tested strictly in this order:")
     for model in selected:
         gib = model.size_bytes / 1024**3
-        print(f"  {model.order}. {model.display_name} ({gib:.2f} GiB)")
+        suffix = " — optional homelab extension" if model.optional else ""
+        print(f"  {model.order}. {model.display_name} ({gib:.2f} GiB){suffix}")
     print("\nEach exact file is SHA-256 verified before it runs.")
     print("The suite stops after the first download, verification, load, or benchmark failure.")
     if keep_models:
@@ -425,6 +428,16 @@ def benchmark_suite_command(args: argparse.Namespace) -> int:
         print("No ladder models were selected.", file=sys.stderr)
         return 1
 
+    configured = configured_backend_details() or {}
+    configured_path = Path(str(configured.get("llama_bench") or ""))
+    backend = (
+        str(configured.get("backend"))
+        if configured_path.is_file()
+        and configured_path.resolve() == executable.resolve()
+        and configured.get("backend")
+        else None
+    )
+
     if not args.yes and not _confirm_suite(ladder, selected_models, args.keep_models):
         print("Suite cancelled. Nothing was downloaded.")
         return 0
@@ -435,6 +448,7 @@ def benchmark_suite_command(args: argparse.Namespace) -> int:
         ladder_version=ladder.version,
         hardware=hardware,
         keep_models=args.keep_models,
+        selected_model_ids=[model.model_id for model in selected_models],
     )
 
     print("\nStarting ordered benchmark suite.")
@@ -465,6 +479,7 @@ def benchmark_suite_command(args: argparse.Namespace) -> int:
                     ladder_id=ladder.ladder_id,
                     hardware=hardware,
                     model=_model_info_from_ladder(model),
+                    backend=backend,
                     stage=stage,
                     reason=reason,
                     error_summary=_summary(str(exc)),
@@ -533,6 +548,7 @@ def benchmark_suite_command(args: argparse.Namespace) -> int:
                     ladder_id=ladder.ladder_id,
                     hardware=hardware,
                     model=_model_info_from_ladder(model),
+                    backend=backend,
                     stage=stage,
                     reason=reason,
                     error_summary=_summary(diagnostic),

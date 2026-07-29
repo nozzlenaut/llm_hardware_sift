@@ -11,6 +11,7 @@ from typing import Any
 import psutil
 
 from .models import HardwareInfo
+from .process import hidden_window_kwargs
 
 
 def _run(command: list[str], timeout: int = 10) -> str | None:
@@ -21,6 +22,7 @@ def _run(command: list[str], timeout: int = 10) -> str | None:
             text=True,
             timeout=timeout,
             check=False,
+            **hidden_window_kwargs(),
         )
     except (OSError, subprocess.SubprocessError):
         return None
@@ -120,8 +122,11 @@ def _windows_system_details() -> dict[str, Any]:
         "-NoProfile",
         "-Command",
         "$c=Get-CimInstance Win32_ComputerSystem; "
+        "$m=(Get-CimInstance Win32_PhysicalMemory | "
+        "Measure-Object -Property Capacity -Sum).Sum; "
         "[pscustomobject]@{Manufacturer=$c.Manufacturer;Model=$c.Model;"
-        "TotalPhysicalMemory=$c.TotalPhysicalMemory}|ConvertTo-Json -Compress",
+        "InstalledPhysicalMemory=$m;"
+        "UsablePhysicalMemory=$c.TotalPhysicalMemory}|ConvertTo-Json -Compress",
     ])
     if not output:
         return {}
@@ -386,7 +391,10 @@ def detect_hardware() -> HardwareInfo:
 
     if platform.system() == "Windows":
         details = _windows_system_details()
-        raw_installed = details.get("TotalPhysicalMemory")
+        raw_installed = (
+            details.get("InstalledPhysicalMemory")
+            or details.get("UsablePhysicalMemory")
+        )
         if raw_installed:
             try:
                 installed_ram = round(float(raw_installed) / (1024**3), 2)

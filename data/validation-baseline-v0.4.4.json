@@ -1,0 +1,92 @@
+{
+  "schema_version": "legacy-validation-1.0",
+  "description": "Early internal validation summary retained from v0.4.4. These headline tg128 values predate repository-backed normalized result storage.",
+  "machines": [
+    {
+      "run_id": "validation-rtx3060-v0.4.4",
+      "display_name": "RTX 3060 12 GB (CUDA)",
+      "profile_id": "standard-v1",
+      "backend": "llama.cpp/CUDA",
+      "hardware": {
+        "cpu": "Intel Core i7-11700",
+        "gpu": ["NVIDIA GeForce RTX 3060 (12288 MiB)"],
+        "ram_gb": 32,
+        "installed_ram_gb": 32,
+        "device_identifier": "Dell XPS 8940"
+      },
+      "results": {
+        "qwen3-0.6b-q4km": 327.10,
+        "qwen3-1.7b-q4km": 198.31,
+        "qwen3-4b-q4km": 97.58,
+        "qwen3-8b-q4km": 61.70,
+        "qwen3-14b-q4km": 35.50,
+        "qwen3-32b-q4km": 2.40
+      }
+    },
+    {
+      "run_id": "validation-rog-ally-v0.4.4",
+      "display_name": "ROG Ally Z1 Extreme (Vulkan)",
+      "profile_id": "standard-v1",
+      "backend": "llama.cpp/Vulkan",
+      "hardware": {
+        "cpu": "AMD Ryzen Z1 Extreme",
+        "gpu": ["AMD Radeon Graphics"],
+        "ram_gb": 16,
+        "installed_ram_gb": 16,
+        "usable_ram_gb": 7.7,
+        "device_model": "ASUSTeK COMPUTER INC. ROG Ally RC71L_RC71L",
+        "device_identifier": "ROG Ally RC71L_RC71L"
+      },
+      "results": {
+        "qwen3-0.6b-q4km": 165.95,
+        "qwen3-1.7b-q4km": 68.06,
+        "qwen3-4b-q4km": 30.67,
+        "qwen3-8b-q4km": 17.16,
+        "qwen3-14b-q4km": 9.44,
+        "qwen3-32b-q4km": {"status": "out_of_memory"}
+      }
+    },
+    {
+      "run_id": "validation-macbook-air-m2-v0.4.4",
+      "display_name": "MacBook Air M2 8 GB (Metal)",
+      "profile_id": "standard-v1",
+      "backend": "llama.cpp/Metal",
+      "hardware": {
+        "cpu": "Apple M2",
+        "gpu": ["Apple M2"],
+        "ram_gb": 8,
+        "installed_ram_gb": 8,
+        "device_identifier": "MacBook Air M2"
+      },
+      "results": {
+        "qwen3-0.6b-q4km": 48.80,
+        "qwen3-1.7b-q4km": 22.43,
+        "qwen3-4b-q4km": 10.20,
+        "qwen3-8b-q4km": {"status": "benchmark_error"},
+        "qwen3-14b-q4km": {"status": "not_reached"},
+        "qwen3-32b-q4km": {"status": "not_reached"}
+      }
+    },
+    {
+      "run_id": "validation-raspberry-pi-5-v0.4.4",
+      "display_name": "Raspberry Pi 5 8 GB (CPU)",
+      "profile_id": "standard-v1",
+      "backend": "llama.cpp/CPU",
+      "hardware": {
+        "cpu": "Arm Cortex-A76",
+        "gpu": ["Broadcom VideoCore VII integrated GPU"],
+        "ram_gb": 8,
+        "installed_ram_gb": 8,
+        "device_identifier": "Raspberry Pi 5"
+      },
+      "results": {
+        "qwen3-0.6b-q4km": 25.47,
+        "qwen3-1.7b-q4km": 9.46,
+        "qwen3-4b-q4km": 3.72,
+        "qwen3-8b-q4km": {"status": "system_reboot"},
+        "qwen3-14b-q4km": {"status": "not_reached"},
+        "qwen3-32b-q4km": {"status": "not_reached"}
+      }
+    }
+  ]
+}

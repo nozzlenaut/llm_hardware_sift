@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import re
 import threading
+import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -275,6 +276,7 @@ def run_suite(
     repetitions: int = 3,
     threads: int | None = None,
     fit_target_mib: int = 1024,
+    backend: str | None = None,
     control: SuiteControl | None = None,
     event_callback: EventCallback | None = None,
 ) -> SuiteOutcome:
@@ -289,6 +291,7 @@ def run_suite(
         ladder_version=ladder.version,
         hardware=hardware,
         keep_models=keep_models,
+        selected_model_ids=[model.model_id for model in selected],
     )
     suite_file = _write_suite(suite, output_dir)
     total = len(selected)
@@ -334,6 +337,9 @@ def run_suite(
         benchmark_completed = False
         current_model_id = model.model_id
         current_base_progress = base_progress
+        download_started_at: float | None = None
+        download_start_bytes = 0
+        download_last_emit = 0.0
 
         def download_text(message: str, model_id: str = current_model_id) -> None:
             _log(event_callback, message, model_id)
@@ -344,7 +350,25 @@ def run_suite(
             model_id: str = current_model_id,
             progress_base: float = current_base_progress,
         ) -> None:
+            nonlocal download_last_emit, download_start_bytes, download_started_at
             fraction = min(1.0, downloaded / expected) if expected else 0.0
+            now = time.monotonic()
+            if download_started_at is None:
+                download_started_at = now
+                download_start_bytes = downloaded
+            elapsed = now - download_started_at
+            transferred = max(0, downloaded - download_start_bytes)
+            bytes_per_second = transferred / elapsed if elapsed >= 0.25 else None
+            eta_seconds = (
+                max(0.0, (expected - downloaded) / bytes_per_second)
+                if bytes_per_second
+                else None
+            )
+            first_update = download_last_emit == 0.0
+            finished = bool(expected and downloaded >= expected)
+            if not first_update and not finished and now - download_last_emit < 0.2:
+                return
+            download_last_emit = now
             _emit(
                 event_callback,
                 SuiteEvent(
@@ -352,7 +376,12 @@ def run_suite(
                     model_id=model_id,
                     overall_progress=progress_base + (fraction * 0.7 / total * 100),
                     model_progress=fraction * 70,
-                    payload={"downloaded": downloaded, "expected": expected},
+                    payload={
+                        "downloaded": downloaded,
+                        "expected": expected,
+                        "bytes_per_second": bytes_per_second,
+                        "eta_seconds": eta_seconds,
+                    },
                 ),
             )
 
@@ -361,6 +390,7 @@ def run_suite(
                 model,
                 model_dir,
                 progress=download_text,
+                progress_status=lambda _message: None,
                 progress_bytes=download_bytes,
                 cancel_requested=active_control.cancel_requested,
             )
@@ -393,6 +423,7 @@ def run_suite(
                 ladder_id=ladder.ladder_id,
                 hardware=hardware,
                 model=_model_info(model),
+                backend=backend,
                 stage=stage,  # type: ignore[arg-type]
                 reason=reason,  # type: ignore[arg-type]
                 error_summary=_summary(str(exc)),
@@ -527,6 +558,7 @@ def run_suite(
                 ladder_id=ladder.ladder_id,
                 hardware=hardware,
                 model=_model_info(model),
+                backend=backend,
                 stage=stage,  # type: ignore[arg-type]
                 reason=reason,  # type: ignore[arg-type]
                 error_summary=_summary(diagnostic),

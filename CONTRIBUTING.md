@@ -29,8 +29,21 @@ A ladder entry must include an exact public source, revision, filename, expected
 
 ## Public result submissions
 
-The reviewed GitHub dataset workflow is not enabled yet. Until it is, generated files under `results/` remain local. The future public dataset will accept normalized result JSON only, never raw diagnostic files.
+Generated files under `results/` remain local unless a contributor explicitly
+reviews and attaches normalized JSON to the **Test result submission** issue
+form. Raw diagnostic files are never accepted.
 
-## Test submission workflow
+For a valid standardized submission, GitHub checks the privacy rules, pinned
+model hash, model size, quantization, profile, and headline settings. Accepted
+records are copied into `data/results/` or `data/failures/`, the README table is
+regenerated, and a draft pull request is opened for maintainer review. Nothing
+is merged automatically.
 
-The first repository test uses the **Test result submission** issue form. Attach normalized JSON only. A later release may generate pull requests or use an opt-in service, but no automatic upload is enabled in the current code.
+Maintainers can also import already-reviewed files locally:
+
+```text
+llm-sift-import-results path/to/result-1.json path/to/result-2.json
+```
+
+The importer is idempotent: the same result ID and contents are ignored on a
+second pass, while conflicting contents are rejected.

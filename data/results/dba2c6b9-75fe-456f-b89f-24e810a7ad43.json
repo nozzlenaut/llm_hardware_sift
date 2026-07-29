@@ -1,0 +1,138 @@
+{
+  "schema_version": "1.2",
+  "result_id": "dba2c6b9-75fe-456f-b89f-24e810a7ad43",
+  "created_at": "2026-07-29T11:09:36.166847Z",
+  "profile_id": "standard-v1",
+  "source": "standardized",
+  "hardware": {
+    "cpu": "AMD Ryzen Z1 Extreme",
+    "gpu": [
+      "AMD Radeon Graphics"
+    ],
+    "ram_gb": 7.7,
+    "os": "Windows 11",
+    "architecture": "AMD64",
+    "device_model": "ASUSTeK COMPUTER INC. ROG Ally RC71L_RC71L",
+    "device_identifier": "ROG Ally RC71L_RC71L",
+    "chipset": "AMD Ryzen Z1 Extreme",
+    "installed_ram_gb": 7.7,
+    "usable_ram_gb": 7.7,
+    "memory_type": "shared"
+  },
+  "model": {
+    "name": "Qwen3 4B Q4_K_M",
+    "file_name": "Qwen3-4B-Q4_K_M.gguf",
+    "file_sha256": "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5",
+    "quantization": "Q4_K_M",
+    "parameters_billion": 4.0,
+    "file_size_bytes": 2497280256,
+    "ladder_model_id": "qwen3-4b-q4km",
+    "source_repository": "Qwen/Qwen3-4B-GGUF",
+    "source_revision": "main",
+    "source_page": "https://huggingface.co/Qwen/Qwen3-4B-GGUF/blob/main/Qwen3-4B-Q4_K_M.gguf",
+    "license": "Apache-2.0"
+  },
+  "runtime": {
+    "backend": "llama.cpp/Vulkan",
+    "backend_version": "b10176",
+    "runner_version": "0.5.0-alpha.1",
+    "context_length": 4096,
+    "gpu_layers": -1,
+    "gpu_layer_policy": "auto-fit",
+    "fit_target_mib": 1024,
+    "threads": 8,
+    "batch_size": 2048,
+    "ubatch_size": 512,
+    "devices": "auto",
+    "build_commit": "f5b9bd39b",
+    "build_number": 10176,
+    "command": [
+      "llama-bench.exe",
+      "-m",
+      "<MODEL_FILE>/Qwen3-4B-Q4_K_M.gguf",
+      "-p",
+      "128,2048",
+      "-n",
+      "128,512",
+      "-r",
+      "3",
+      "-fitt",
+      "1024",
+      "-fitc",
+      "4096",
+      "-b",
+      "2048",
+      "-ub",
+      "512",
+      "-fa",
+      "auto",
+      "-o",
+      "json",
+      "--progress"
+    ]
+  },
+  "metrics": {
+    "prompt_tokens_per_second": 491.339,
+    "generation_tokens_per_second": 29.9721,
+    "time_to_first_token_ms": null,
+    "prompt_tokens": 2048,
+    "generated_tokens": 128,
+    "repetitions": 3,
+    "aggregation": "median",
+    "tests": [
+      {
+        "test_type": "prompt_processing",
+        "tokens": 128,
+        "context_depth": 0,
+        "average_tokens_per_second": 471.191662,
+        "median_tokens_per_second": 480.579,
+        "standard_deviation_tokens_per_second": 26.613133,
+        "samples_tokens_per_second": [
+          441.157,
+          480.579,
+          491.839
+        ]
+      },
+      {
+        "test_type": "prompt_processing",
+        "tokens": 2048,
+        "context_depth": 0,
+        "average_tokens_per_second": 492.880652,
+        "median_tokens_per_second": 491.339,
+        "standard_deviation_tokens_per_second": 5.807379,
+        "samples_tokens_per_second": [
+          499.303,
+          491.339,
+          488.0
+        ]
+      },
+      {
+        "test_type": "text_generation",
+        "tokens": 128,
+        "context_depth": 0,
+        "average_tokens_per_second": 29.932305,
+        "median_tokens_per_second": 29.9721,
+        "standard_deviation_tokens_per_second": 0.67068,
+        "samples_tokens_per_second": [
+          29.9721,
+          30.5822,
+          29.2426
+        ]
+      },
+      {
+        "test_type": "text_generation",
+        "tokens": 512,
+        "context_depth": 0,
+        "average_tokens_per_second": 29.062327,
+        "median_tokens_per_second": 28.7324,
+        "standard_deviation_tokens_per_second": 0.638572,
+        "samples_tokens_per_second": [
+          29.7984,
+          28.7324,
+          28.6562
+        ]
+      }
+    ]
+  },
+  "notes": "Automated ladder run: qwen3-dense-q4km-v1"
+}

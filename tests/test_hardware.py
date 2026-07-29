@@ -1,4 +1,8 @@
-from app.hardware import parse_macos_hardware
+from types import SimpleNamespace
+
+import app.hardware as hardware_module
+from app.hardware import detect_hardware, parse_macos_hardware
+from app.process import hidden_window_kwargs
 
 
 def test_parse_apple_silicon_hardware():
@@ -56,3 +60,45 @@ def test_linux_pi5_device_mapping(monkeypatch):
     assert details["device_model"] == "Raspberry Pi 5 Model B Rev 1.0"
     assert details["chipset"] == "Broadcom BCM2712"
     assert details["integrated_gpu"] == "Broadcom VideoCore VII integrated GPU"
+
+
+def test_windows_helpers_do_not_open_console_windows():
+    assert hidden_window_kwargs("Windows")["creationflags"] != 0
+
+
+def test_non_windows_helpers_keep_default_process_behavior():
+    assert hidden_window_kwargs("Linux") == {}
+
+
+def test_windows_records_installed_and_os_usable_memory_separately(monkeypatch):
+    monkeypatch.setattr(hardware_module.platform, "system", lambda: "Windows")
+    monkeypatch.setattr(hardware_module.platform, "release", lambda: "11")
+    monkeypatch.setattr(hardware_module.platform, "machine", lambda: "AMD64")
+    monkeypatch.setattr(hardware_module, "detect_cpu", lambda: "AMD Ryzen Z1 Extreme")
+    monkeypatch.setattr(
+        hardware_module,
+        "detect_gpus",
+        lambda: ["AMD Radeon Graphics"],
+    )
+    monkeypatch.setattr(
+        hardware_module,
+        "_windows_system_details",
+        lambda: {
+            "Manufacturer": "ASUSTeK COMPUTER INC.",
+            "Model": "ROG Ally RC71L_RC71L",
+            "InstalledPhysicalMemory": 16 * 1024**3,
+            "UsablePhysicalMemory": int(7.7 * 1024**3),
+        },
+    )
+    monkeypatch.setattr(
+        hardware_module.psutil,
+        "virtual_memory",
+        lambda: SimpleNamespace(total=int(7.7 * 1024**3)),
+    )
+
+    hardware = detect_hardware()
+
+    assert hardware.installed_ram_gb == 16.0
+    assert hardware.usable_ram_gb == 7.7
+    assert hardware.ram_gb == 16.0
+    assert hardware.memory_type == "shared"

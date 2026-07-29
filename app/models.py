@@ -106,6 +106,7 @@ class BenchmarkFailure(BaseModel):
     ladder_id: str
     hardware: HardwareInfo
     model: ModelInfo
+    backend: str | None = None
     stage: Literal["download", "verification", "model_load", "benchmark"]
     reason: Literal[
         "out_of_memory",
@@ -136,5 +137,6 @@ class SuiteRun(BaseModel):
     ladder_version: str
     hardware: HardwareInfo
     keep_models: bool
+    selected_model_ids: list[str] = Field(default_factory=list)
     attempts: list[SuiteAttempt] = Field(default_factory=list)
     stop_reason: str | None = None

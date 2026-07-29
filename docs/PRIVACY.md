@@ -36,7 +36,13 @@ Raw stdout and stderr are stored under `results/raw/`. They are useful for troub
 
 ## Upload behavior
 
-Version 0.5.0-alpha.1 never uploads automatically. The GUI previews and scans
+Version 0.5.0-alpha.2 never uploads automatically. The GUI previews and scans
 normalized JSON, copies only reviewed result and failure records into a clean
 submission folder, and opens the public GitHub issue form. The contributor must
 still drag the JSON files into GitHub and select Submit.
+
+After submission, a repository workflow validates only GitHub-hosted JSON
+attachments. Valid records are proposed through a draft pull request so the
+public data and generated comparison-table change can be reviewed before
+merging. The workflow does not read or upload anything else from the
+contributor's computer.

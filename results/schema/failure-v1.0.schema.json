@@ -12,6 +12,7 @@
     "ladder_id": {"type": "string"},
     "hardware": {"type": "object"},
     "model": {"type": "object"},
+    "backend": {"type": ["string", "null"]},
     "stage": {"type": "string"},
     "reason": {"type": "string"},
     "error_summary": {"type": "string"}

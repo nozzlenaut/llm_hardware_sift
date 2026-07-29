@@ -95,6 +95,10 @@ def install_fakes(monkeypatch, tmp_path: Path) -> None:
         path = Path(model_dir) / model.file_name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(model.display_name.encode())
+        kwargs["progress"](
+            f"Downloading {model.display_name} ({model.size_bytes} bytes)..."
+        )
+        kwargs["progress_status"]("100.0%")
         kwargs["progress_bytes"](model.size_bytes, model.size_bytes)
         return path
 
@@ -129,8 +133,43 @@ def test_suite_saves_result_and_deletes_completed_model(
     assert outcome.status == "completed"
     assert outcome.completed_models == 1
     assert outcome.suite_file.is_file()
+    assert outcome.suite.selected_model_ids == [model.model_id]
     assert not (tmp_path / "models" / model.file_name).exists()
     assert len(list((tmp_path / "results").glob("*.json"))) == 1
+
+
+def test_suite_emits_structured_download_progress_without_status_log(
+    monkeypatch, tmp_path: Path
+) -> None:
+    install_fakes(monkeypatch, tmp_path)
+    model = ladder_model("test-1b", 1, "Test 1B")
+    ladder = ModelLadder(
+        ladder_id="test",
+        version="1",
+        title="Test ladder",
+        description="Test",
+        models=[model],
+    )
+    events = []
+
+    run_suite(
+        executable=tmp_path / "llama-bench.exe",
+        ladder=ladder,
+        models=[model],
+        model_dir=tmp_path / "models",
+        output_dir=tmp_path / "results",
+        event_callback=events.append,
+    )
+
+    log_messages = [event.message for event in events if event.kind == "log"]
+    progress_events = [
+        event for event in events if event.kind == "download_progress"
+    ]
+    assert not any("100.0%" in message for message in log_messages)
+    assert len(progress_events) == 1
+    assert progress_events[0].payload["downloaded"] == model.size_bytes
+    assert "bytes_per_second" in progress_events[0].payload
+    assert "eta_seconds" in progress_events[0].payload
 
 
 def test_stop_after_current_finishes_one_model(monkeypatch, tmp_path: Path) -> None:

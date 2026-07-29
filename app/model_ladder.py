@@ -39,6 +39,7 @@ class LadderModel(BaseModel):
     sha256: str
     size_bytes: int = Field(gt=0)
     license: str
+    optional: bool = False
 
     @field_validator("sha256")
     @classmethod
@@ -85,6 +86,16 @@ class ModelLadder(BaseModel):
 
     def ordered_models(self) -> list[LadderModel]:
         return sorted(self.models, key=lambda model: model.order)
+
+    def default_models(self) -> list[LadderModel]:
+        """Return tiers included in an ordinary run.
+
+        Optional extension models remain selectable, but are never added to a
+        default benchmark merely because they are last in the manifest.
+        """
+
+        defaults = [model for model in self.ordered_models() if not model.optional]
+        return defaults or self.ordered_models()
 
 
 def load_ladder(path: Path | str = DEFAULT_LADDER_FILE) -> ModelLadder:
@@ -151,6 +162,7 @@ def download_model(
     *,
     session: requests.Session | None = None,
     progress: Callable[[str], None] = print,
+    progress_status: Callable[[str], None] | None = None,
     progress_bytes: Callable[[int, int], None] | None = None,
     cancel_requested: Callable[[], bool] | None = None,
 ) -> Path:
@@ -259,7 +271,7 @@ def download_model(
                 now = time.monotonic()
                 if now - last_update >= 1.0:
                     percentage = min(100.0, downloaded / model.size_bytes * 100)
-                    progress(
+                    (progress_status or progress)(
                         f"  {percentage:5.1f}%  "
                         f"{_format_bytes(downloaded)} / {_format_bytes(model.size_bytes)}"
                     )

@@ -66,7 +66,20 @@ def format_bytes(value: int) -> str:
     return f"{value} B"
 
 
+def format_duration(value: float) -> str:
+    seconds = max(0, int(round(value)))
+    if seconds < 60:
+        return f"{seconds}s"
+    minutes, remaining_seconds = divmod(seconds, 60)
+    if minutes < 60:
+        return f"{minutes}m {remaining_seconds:02d}s"
+    hours, remaining_minutes = divmod(minutes, 60)
+    return f"{hours}h {remaining_minutes:02d}m"
+
+
 def model_description(model: LadderModel) -> str:
+    if model.optional:
+        return "Optional homelab capacity tier; one large model at a time"
     size = model.parameters_billion
     if size < 1:
         return "Quick baseline and backend sanity check"
@@ -407,14 +420,16 @@ class HardwareSiftApp(tk.Tk):
         ladder_panel.columnconfigure(0, weight=1)
         ladder_panel.rowconfigure(1, weight=1)
         ttk.Label(
-            ladder_panel, text="Standard model ladder", style="CardTitle.TLabel"
+            ladder_panel,
+            text="Standard model ladder + optional homelab extension",
+            style="CardTitle.TLabel",
         ).grid(row=0, column=0, sticky="w", padx=2, pady=(0, 6))
         self.ladder_tree = ttk.Treeview(
             ladder_panel,
             columns=("tier", "model", "description", "quant", "download", "result"),
             show="headings",
             style="Dark.Treeview",
-            height=6,
+            height=7,
         )
         headings = {
             "tier": "#",
@@ -543,13 +558,11 @@ class HardwareSiftApp(tk.Tk):
 
     def _populate_ladder(self) -> None:
         models = self.ladder.ordered_models()
-        labels = [
-            f"{model.parameters_billion:g}B — {model.display_name}" for model in models
-        ]
+        labels = [self._model_label(model) for model in models]
         self.start_combo["values"] = labels
         self.max_combo["values"] = labels
         self.start_model_var.set(labels[0])
-        self.max_model_var.set(labels[-1])
+        self.max_model_var.set(self._model_label(self.ladder.default_models()[-1]))
         for model in models:
             self.ladder_tree.insert(
                 "",
@@ -567,7 +580,8 @@ class HardwareSiftApp(tk.Tk):
             )
 
     def _model_label(self, model: LadderModel) -> str:
-        return f"{model.parameters_billion:g}B — {model.display_name}"
+        prefix = "Homelab · " if model.optional else ""
+        return f"{prefix}{model.parameters_billion:g}B — {model.display_name}"
 
     def _set_start_model(self, model_id: str) -> None:
         model = next(
@@ -664,7 +678,7 @@ class HardwareSiftApp(tk.Tk):
 
     def _selected_models(self) -> list[LadderModel]:
         models = self.ladder.ordered_models()
-        labels = {f"{m.parameters_billion:g}B — {m.display_name}": m for m in models}
+        labels = {self._model_label(model): model for model in models}
         start = labels[self.start_model_var.get()]
         maximum = labels[self.max_model_var.get()]
         if start.order > maximum.order:
@@ -703,10 +717,28 @@ class HardwareSiftApp(tk.Tk):
 
     def _start_benchmark(self) -> None:
         try:
-            self._selected_models()
+            selected_models = self._selected_models()
         except ValueError as exc:
             messagebox.showerror("Model selection", str(exc), parent=self)
             return
+        homelab_models = [model for model in selected_models if model.optional]
+        if homelab_models:
+            model = homelab_models[-1]
+            proceed = messagebox.askyesno(
+                "Optional homelab extension",
+                (
+                    f"{model.display_name} is a {format_bytes(model.size_bytes)} "
+                    "download and typically needs at least 64 GB of usable memory.\n\n"
+                    "It switches to Qwen2.5 because the comparable Qwen3 dense "
+                    "family ends at 32B. Its result is a separate capacity tier, "
+                    "not a continuation of the Qwen3 performance curve.\n\n"
+                    "This tests one model at a time; it does not measure "
+                    "simultaneous-model concurrency.\n\nContinue?"
+                ),
+                parent=self,
+            )
+            if not proceed:
+                return
         self._launch_worker(run_after_setup=True)
 
     def _launch_worker(self, run_after_setup: bool) -> None:
@@ -754,6 +786,7 @@ class HardwareSiftApp(tk.Tk):
                             model_dir=DEFAULT_MODEL_DIR,
                             output_dir=output_dir,
                             keep_models=keep_models,
+                            backend=backend_id,
                             control=self.control,
                             event_callback=lambda event: self.messages.put(
                                 ("suite_event", event)
@@ -885,6 +918,27 @@ class HardwareSiftApp(tk.Tk):
             if event.model_id:
                 self._set_tree_result(
                     event.model_id, "Downloading / verifying…", "current"
+                )
+        elif event.kind == "download_progress":
+            downloaded = int(event.payload.get("downloaded") or 0)
+            expected = int(event.payload.get("expected") or 0)
+            percentage = min(100.0, downloaded / expected * 100) if expected else 0.0
+            details = (
+                f"{percentage:.1f}% · {format_bytes(downloaded)} / "
+                f"{format_bytes(expected)}"
+            )
+            speed = event.payload.get("bytes_per_second")
+            eta = event.payload.get("eta_seconds")
+            if isinstance(speed, (int, float)) and speed > 0:
+                details += f" · {format_bytes(int(speed))}/s"
+            if isinstance(eta, (int, float)) and eta >= 0:
+                details += f" · {format_duration(float(eta))} left"
+            self.model_text_var.set(f"Current model · downloading {details}")
+            if event.model_id:
+                self._set_tree_result(
+                    event.model_id,
+                    f"Downloading {percentage:.1f}% · {format_bytes(downloaded)}",
+                    "current",
                 )
         elif event.kind == "benchmark_started":
             self.model_text_var.set(
