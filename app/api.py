@@ -4,10 +4,11 @@ from fastapi import FastAPI, HTTPException, status
 
 from .models import BenchmarkResult
 from .storage import append_result, load_results
+from .version import VERSION
 
 app = FastAPI(
     title="LLM Hardware Sift API",
-    version="0.4.4",
+    version=VERSION,
     description="Collect standardized community LLM benchmark results.",
 )
 

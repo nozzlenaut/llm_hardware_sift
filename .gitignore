@@ -17,3 +17,5 @@ results/*
 !results/schema/**
 !results/submissions/
 !results/submissions/.gitkeep
+results/submissions/*
+!results/submissions/.gitkeep

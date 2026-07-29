@@ -39,9 +39,10 @@ from .models import (
     SuiteAttempt,
     SuiteRun,
 )
+from .version import VERSION
 
 
-RUNNER_VERSION = "0.4.4"
+RUNNER_VERSION = VERSION
 DEFAULT_OUTPUT_DIR = Path("results")
 
 OOM_PATTERNS = (
@@ -274,7 +275,7 @@ def _confirm_suite(ladder: ModelLadder, models: Iterable[LadderModel], keep_mode
         print("Downloaded models will be kept.")
     else:
         print("Each completed model is deleted before the next one downloads.")
-    print("Nothing is uploaded automatically in v0.4.4; results are saved locally.")
+    print(f"Nothing is uploaded automatically in v{VERSION}; results are saved locally.")
     answer = input("\nStart the suite? [y/N]: ").strip().lower()
     return answer in {"y", "yes"}
 

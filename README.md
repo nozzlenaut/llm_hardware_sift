@@ -44,9 +44,22 @@ That makes it possible to see both **how much faster an upgrade is** and **which
 
 That includes discrete GPUs, integrated AMD APUs, Apple Silicon, CPU-only machines, handheld PCs, multi-GPU systems, and dedicated AI appliances. On integrated systems, the exact APU or chip is a primary field—not a generic label such as “AMD Radeon Graphics.”
 
-## Current status: v0.4.4 command-line validation build
+## Current status: v0.5.0-alpha.1 GUI test build
 
-Version 0.4.4 supports Windows, Apple Silicon macOS, and Linux x86_64/ARM64, including Raspberry Pi hardware detection:
+Version 0.5.0-alpha.1 adds the first single-window benchmark application while
+retaining the command-line runner. The GUI includes:
+
+- friendly hardware, installed-memory, usable-memory, and accelerator status
+- automatic backend recommendation, installation, and validation
+- the complete model ladder with descriptions, quantization, and download sizes
+- overall and per-model progress plus a live diagnostic pane
+- clean **Stop after this model** and **Cancel now** controls
+- resumable partial downloads and suite checkpoints
+- clear completion, capacity-boundary, failure, and cancellation states
+- local result access and a privacy-review-first GitHub submission helper
+
+The benchmark core supports Windows, Apple Silicon macOS, and Linux
+x86_64/ARM64, including Raspberry Pi hardware detection:
 
 - downloads official llama.cpp CPU/Vulkan archives on Linux x86_64 and ARM64
 - falls back to a native Linux source build when a prebuilt is incompatible
@@ -58,7 +71,8 @@ Version 0.4.4 supports Windows, Apple Silicon macOS, and Linux x86_64/ARM64, inc
 
 The runner downloads one model at a time, verifies its byte size and SHA-256 hash, benchmarks it, saves a readable JSON result, and deletes the model by default before moving upward.
 
-**Nothing is uploaded automatically.** Results remain local unless the user explicitly submits them or opens a pull request.
+**Nothing is uploaded automatically.** Results remain local unless the user
+reviews the normalized JSON and explicitly submits it through GitHub.
 
 ## First run on Apple Silicon Mac
 
@@ -85,7 +99,20 @@ Or run the readable setup helper:
 
 ## First run on Windows
 
-PowerShell activation is optional. Calling the virtual environment's Python directly avoids execution-policy problems:
+For the first ROG Ally GUI test:
+
+1. Extract the project to a normal folder such as `C:\LLM-Hardware-Sift`.
+2. Double-click **Start LLM Hardware Sift.cmd**.
+3. The launcher creates a private Python environment and installs dependencies
+   on the first run, then opens the GUI.
+4. Leave the Ally on the recommended Vulkan backend and select **Start
+   benchmark**.
+
+Python 3.10 or newer is required for this source-based alpha launcher. See the
+[full Ally validation checklist](docs/ALLY_TEST.md).
+
+For a manual development install, PowerShell activation is optional. Calling
+the virtual environment's Python directly avoids execution-policy problems:
 
 ```powershell
 cd C:\Projects\llm-hardware-sift
@@ -134,7 +161,9 @@ download the smallest exact file
 → download the next size
 ```
 
-Interrupted `.part` files remain so a later run can resume. Keep verified models for GPU swaps or repeat tests with:
+Interrupted `.part` files remain so a later run can resume. The GUI also writes
+a suite checkpoint after every attempt. Keep verified models for GPU swaps or
+repeat tests with:
 
 ```text
 llm-sift benchmark-suite --keep-models

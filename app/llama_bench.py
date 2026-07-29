@@ -12,6 +12,8 @@ import sys
 import tarfile
 import tempfile
 import threading
+import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -20,8 +22,11 @@ from zipfile import ZipFile
 import requests
 
 from .models import BenchmarkCase
+from .version import USER_AGENT
 
-GITHUB_LATEST_RELEASE = "https://api.github.com/repos/ggml-org/llama.cpp/releases/latest"
+GITHUB_LATEST_RELEASE = (
+    "https://api.github.com/repos/ggml-org/llama.cpp/releases/latest"
+)
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 TOOLS_DIR = PROJECT_ROOT / "tools" / "llama.cpp"
 CONFIG_FILE = TOOLS_DIR / "current.json"
@@ -31,6 +36,10 @@ class LlamaBenchError(RuntimeError):
     def __init__(self, message: str, *, diagnostics: str = "") -> None:
         super().__init__(message)
         self.diagnostics = diagnostics or message
+
+
+class LlamaBenchCancelled(LlamaBenchError):
+    pass
 
 
 @dataclass(frozen=True)
@@ -129,13 +138,15 @@ def _release_download(backend: str) -> tuple[str, str, str]:
     try:
         response = requests.get(
             GITHUB_LATEST_RELEASE,
-            headers={"Accept": "application/vnd.github+json", "User-Agent": "llm-hardware-sift/0.4.4"},
+            headers={"Accept": "application/vnd.github+json", "User-Agent": USER_AGENT},
             timeout=30,
         )
         response.raise_for_status()
         release = response.json()
     except (requests.RequestException, ValueError) as exc:
-        raise LlamaBenchError(f"Could not read the latest llama.cpp release: {exc}") from exc
+        raise LlamaBenchError(
+            f"Could not read the latest llama.cpp release: {exc}"
+        ) from exc
 
     tag = str(release.get("tag_name") or "unknown")
     suffix = _asset_suffix(backend)
@@ -152,21 +163,26 @@ def _release_download(backend: str) -> tuple[str, str, str]:
     if match:
         return tag, suffix, match.group(0)
 
-    return tag, suffix, f"https://github.com/ggml-org/llama.cpp/releases/download/{tag}/llama-{tag}-{suffix}"
-
+    return (
+        tag,
+        suffix,
+        f"https://github.com/ggml-org/llama.cpp/releases/download/{tag}/llama-{tag}-{suffix}",
+    )
 
 
 def _release_metadata() -> dict[str, Any]:
     try:
         response = requests.get(
             GITHUB_LATEST_RELEASE,
-            headers={"Accept": "application/vnd.github+json", "User-Agent": "llm-hardware-sift/0.4.4"},
+            headers={"Accept": "application/vnd.github+json", "User-Agent": USER_AGENT},
             timeout=30,
         )
         response.raise_for_status()
         release = response.json()
     except (requests.RequestException, ValueError) as exc:
-        raise LlamaBenchError(f"Could not read the latest llama.cpp release: {exc}") from exc
+        raise LlamaBenchError(
+            f"Could not read the latest llama.cpp release: {exc}"
+        ) from exc
     if not isinstance(release, dict):
         raise LlamaBenchError("The llama.cpp release response was not a JSON object")
     return release
@@ -245,7 +261,8 @@ def _validate_configured_backend(executable: Path, backend: str) -> str:
     compatible, diagnostics = _probe_llama_bench(executable)
     if not compatible:
         raise LlamaBenchError(
-            diagnostics or f"llama-bench could not initialize the configured {backend} backend",
+            diagnostics
+            or f"llama-bench could not initialize the configured {backend} backend",
             diagnostics=diagnostics,
         )
     if not _backend_output_matches(backend, diagnostics):
@@ -266,7 +283,9 @@ def _setup_windows_cuda(backend: str, force: bool = False) -> Path:
     if force and install_dir.exists():
         shutil.rmtree(install_dir)
 
-    existing = list(install_dir.rglob("llama-bench.exe")) if install_dir.exists() else []
+    existing = (
+        list(install_dir.rglob("llama-bench.exe")) if install_dir.exists() else []
+    )
     if existing and not force:
         executable = existing[0]
         _validate_configured_backend(executable, backend)
@@ -303,9 +322,10 @@ def _safe_extract_tar(archive_path: Path, install_dir: Path) -> None:
         for member in archive.getmembers():
             destination = (install_dir / member.name).resolve()
             if destination != root and root not in destination.parents:
-                raise LlamaBenchError(f"Unsafe path in llama.cpp archive: {member.name}")
+                raise LlamaBenchError(
+                    f"Unsafe path in llama.cpp archive: {member.name}"
+                )
         archive.extractall(install_dir)
-
 
 
 def _download_to_temp(url: str, suffix: str) -> Path:
@@ -359,8 +379,10 @@ def _macos_build_commands(
 ) -> tuple[list[str], list[str]]:
     configure = [
         str(cmake),
-        "-S", str(source_dir),
-        "-B", str(build_dir),
+        "-S",
+        str(source_dir),
+        "-B",
+        str(build_dir),
         "-DCMAKE_BUILD_TYPE=Release",
         f"-DCMAKE_OSX_DEPLOYMENT_TARGET={_macos_deployment_target()}",
         "-DGGML_METAL=ON",
@@ -374,10 +396,14 @@ def _macos_build_commands(
     ]
     build = [
         str(cmake),
-        "--build", str(build_dir),
-        "--config", "Release",
-        "--target", "llama-bench",
-        "-j", str(max(1, jobs)),
+        "--build",
+        str(build_dir),
+        "--config",
+        "Release",
+        "--target",
+        "llama-bench",
+        "-j",
+        str(max(1, jobs)),
     ]
     return configure, build
 
@@ -391,8 +417,10 @@ def _linux_build_commands(
 ) -> tuple[list[str], list[str]]:
     configure = [
         str(cmake),
-        "-S", str(source_dir),
-        "-B", str(build_dir),
+        "-S",
+        str(source_dir),
+        "-B",
+        str(build_dir),
         "-DCMAKE_BUILD_TYPE=Release",
         "-DGGML_NATIVE=ON",
         "-DLLAMA_BUILD_TOOLS=ON",
@@ -406,10 +434,14 @@ def _linux_build_commands(
         configure.append("-DGGML_VULKAN=ON")
     build = [
         str(cmake),
-        "--build", str(build_dir),
-        "--config", "Release",
-        "--target", "llama-bench",
-        "-j", str(max(1, jobs)),
+        "--build",
+        str(build_dir),
+        "--config",
+        "Release",
+        "--target",
+        "llama-bench",
+        "-j",
+        str(max(1, jobs)),
     ]
     return configure, build
 
@@ -431,7 +463,9 @@ def _find_source_root(extract_dir: Path) -> Path:
     matches = [path.parent for path in extract_dir.rglob("CMakeLists.txt")]
     shallow = sorted(matches, key=lambda path: len(path.parts))
     if not shallow:
-        raise LlamaBenchError("CMakeLists.txt was not found in the llama.cpp source archive")
+        raise LlamaBenchError(
+            "CMakeLists.txt was not found in the llama.cpp source archive"
+        )
     return shallow[0]
 
 
@@ -441,7 +475,7 @@ def _build_macos_llama_cpp(tag: str, force: bool = False) -> Path:
     if cmake is None:
         raise LlamaBenchError(
             "CMake is not installed in this virtual environment. Re-run: "
-            "./.venv/bin/python -m pip install -e \".[dev]\""
+            './.venv/bin/python -m pip install -e ".[dev]"'
         )
 
     try:
@@ -469,7 +503,9 @@ def _build_macos_llama_cpp(tag: str, force: bool = False) -> Path:
     if force and install_dir.exists():
         shutil.rmtree(install_dir)
     if executable.is_file() and not force:
-        executable.chmod(executable.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+        executable.chmod(
+            executable.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH
+        )
         _write_config(executable, "metal", tag, source="local-source")
         return executable
 
@@ -499,9 +535,13 @@ def _build_macos_llama_cpp(tag: str, force: bool = False) -> Path:
     if not executable.is_file():
         matches = list(build_dir.rglob("llama-bench"))
         if not matches:
-            raise LlamaBenchError("The local build completed but llama-bench was not found")
+            raise LlamaBenchError(
+                "The local build completed but llama-bench was not found"
+            )
         executable = matches[0]
-    executable.chmod(executable.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    executable.chmod(
+        executable.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH
+    )
     _write_config(executable, "metal", tag, source="local-source")
     return executable
 
@@ -525,7 +565,9 @@ def _build_linux_llama_cpp(tag: str, backend: str, force: bool = False) -> Path:
     if force and install_dir.exists():
         shutil.rmtree(install_dir)
     if executable.is_file() and not force:
-        executable.chmod(executable.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+        executable.chmod(
+            executable.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH
+        )
         _validate_configured_backend(executable, backend)
         _write_config(executable, backend, tag, source="local-source")
         return executable
@@ -549,16 +591,22 @@ def _build_linux_llama_cpp(tag: str, backend: str, force: bool = False) -> Path:
         temp_path.unlink(missing_ok=True)
 
     jobs = os.cpu_count() or 4
-    configure, build = _linux_build_commands(cmake, source_dir, build_dir, jobs, backend)
+    configure, build = _linux_build_commands(
+        cmake, source_dir, build_dir, jobs, backend
+    )
     _run_build_step(configure, "configure llama.cpp", cwd=install_dir)
     _run_build_step(build, "build llama-bench", cwd=install_dir)
 
     if not executable.is_file():
         matches = list(build_dir.rglob("llama-bench"))
         if not matches:
-            raise LlamaBenchError("The local Linux build completed but llama-bench was not found")
+            raise LlamaBenchError(
+                "The local Linux build completed but llama-bench was not found"
+            )
         executable = matches[0]
-    executable.chmod(executable.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    executable.chmod(
+        executable.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH
+    )
     _validate_configured_backend(executable, backend)
     _write_config(executable, backend, tag, source="local-source")
     return executable
@@ -596,10 +644,14 @@ def _setup_linux(backend: str, force: bool = False) -> Path:
             temp_path.unlink(missing_ok=True)
         matches = list(install_dir.rglob("llama-bench"))
         if not matches:
-            raise LlamaBenchError(f"llama-bench was not found after extracting {suffix}")
+            raise LlamaBenchError(
+                f"llama-bench was not found after extracting {suffix}"
+            )
         executable = matches[0]
 
-    executable.chmod(executable.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    executable.chmod(
+        executable.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH
+    )
     compatible, diagnostics = _probe_llama_bench(executable)
     if compatible and _backend_output_matches(backend, diagnostics):
         _write_config(executable, backend, tag, source="official-prebuilt")
@@ -642,7 +694,9 @@ def _setup_macos_metal(force: bool = False) -> Path:
                 return configured
 
     tag, suffix, url = _release_download("metal")
-    local_executable = TOOLS_DIR / f"{tag}-metal-local" / "build" / "bin" / "llama-bench"
+    local_executable = (
+        TOOLS_DIR / f"{tag}-metal-local" / "build" / "bin" / "llama-bench"
+    )
     if local_executable.is_file() and not force:
         compatible, _ = _probe_llama_bench(local_executable)
         if compatible:
@@ -667,16 +721,22 @@ def _setup_macos_metal(force: bool = False) -> Path:
             temp_path.unlink(missing_ok=True)
         matches = list(install_dir.rglob(executable_name))
         if not matches:
-            raise LlamaBenchError(f"{executable_name} was not found after extracting {suffix}")
+            raise LlamaBenchError(
+                f"{executable_name} was not found after extracting {suffix}"
+            )
         executable = matches[0]
 
-    executable.chmod(executable.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    executable.chmod(
+        executable.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH
+    )
     compatible, diagnostics = _probe_llama_bench(executable)
     if compatible:
         _write_config(executable, "metal", tag, source="official-prebuilt")
         return executable
 
-    print("The official Apple Silicon binary is not compatible with this macOS version.")
+    print(
+        "The official Apple Silicon binary is not compatible with this macOS version."
+    )
     print("Falling back to a local build of the same llama.cpp release...")
     if diagnostics:
         first_line = diagnostics.splitlines()[0]
@@ -710,6 +770,10 @@ def setup_llama_cpp(backend: str = "vulkan", force: bool = False) -> Path:
     if not force and details and details.get("backend") == backend:
         configured = Path(details.get("llama_bench", ""))
         if configured.is_file():
+            if backend == "cpu":
+                list_devices(configured)
+            else:
+                _validate_configured_backend(configured, backend)
             return configured
 
     tag, suffix, url = _release_download(backend)
@@ -719,6 +783,7 @@ def setup_llama_cpp(backend: str = "vulkan", force: bool = False) -> Path:
     existing = list(install_dir.rglob(executable_name)) if install_dir.exists() else []
     if existing and not force:
         executable = existing[0]
+        _validate_configured_backend(executable, backend)
         _write_config(executable, backend, tag, source="official-prebuilt")
         return executable
 
@@ -737,13 +802,18 @@ def setup_llama_cpp(backend: str = "vulkan", force: bool = False) -> Path:
 
     matches = list(install_dir.rglob(executable_name))
     if not matches:
-        raise LlamaBenchError(f"{executable_name} was not found after extracting {suffix}")
+        raise LlamaBenchError(
+            f"{executable_name} was not found after extracting {suffix}"
+        )
     executable = matches[0]
+    _validate_configured_backend(executable, backend)
     _write_config(executable, backend, tag, source="official-prebuilt")
     return executable
 
 
-def _write_config(executable: Path, backend: str, tag: str, source: str = "unknown") -> None:
+def _write_config(
+    executable: Path, backend: str, tag: str, source: str = "unknown"
+) -> None:
     CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
     CONFIG_FILE.write_text(
         json.dumps(
@@ -768,9 +838,26 @@ def configured_llama_bench() -> Path | None:
         if path.is_file():
             return path
 
-    executable_name = "llama-bench.exe" if platform.system() == "Windows" else "llama-bench"
+    executable_name = (
+        "llama-bench.exe" if platform.system() == "Windows" else "llama-bench"
+    )
     found = shutil.which(executable_name)
     return Path(found) if found else None
+
+
+def configured_backend_details() -> dict[str, str] | None:
+    """Return a copy of the local backend configuration for status displays."""
+
+    details = _configured_details()
+    return dict(details) if details else None
+
+
+def validate_backend(executable: Path, backend: str) -> str:
+    """Confirm that llama-bench starts and exposes the requested accelerator."""
+
+    if backend == "cpu":
+        return list_devices(executable)
+    return _validate_configured_backend(executable, backend)
 
 
 def resolve_llama_bench(explicit: str | None = None) -> Path:
@@ -784,7 +871,10 @@ def resolve_llama_bench(explicit: str | None = None) -> Path:
     configured = configured_llama_bench()
     if configured:
         details = _configured_details()
-        if details and Path(details.get("llama_bench", "")).resolve() == configured.resolve():
+        if (
+            details
+            and Path(details.get("llama_bench", "")).resolve() == configured.resolve()
+        ):
             backend = str(details.get("backend") or "")
             if backend:
                 _validate_configured_backend(configured, backend)
@@ -800,7 +890,9 @@ def _runtime_environment(executable: Path) -> dict[str, str]:
     if platform.system() == "Darwin":
         existing = env.get("DYLD_LIBRARY_PATH")
         env["DYLD_LIBRARY_PATH"] = (
-            f"{executable.parent}{os.pathsep}{existing}" if existing else str(executable.parent)
+            f"{executable.parent}{os.pathsep}{existing}"
+            if existing
+            else str(executable.parent)
         )
     return env
 
@@ -819,20 +911,30 @@ def list_devices(executable: Path) -> str:
         )
     except (OSError, subprocess.SubprocessError) as exc:
         raise LlamaBenchError(f"Could not run llama-bench: {exc}") from exc
-    output = "\n".join(part.strip() for part in (completed.stdout, completed.stderr) if part.strip())
+    output = "\n".join(
+        part.strip() for part in (completed.stdout, completed.stderr) if part.strip()
+    )
     if completed.returncode != 0:
         raise LlamaBenchError(
-            output or f"llama-bench exited with code {completed.returncode}", diagnostics=output
+            output or f"llama-bench exited with code {completed.returncode}",
+            diagnostics=output,
         )
     return output or "No device details returned."
 
 
-def _stream_stderr(pipe: Any, collected: list[str]) -> None:
+def _stream_stderr(
+    pipe: Any,
+    collected: list[str],
+    output: Callable[[str], None] | None = None,
+) -> None:
     if pipe is None:
         return
     for line in iter(pipe.readline, ""):
         collected.append(line)
-        print(line, end="", file=sys.stderr)
+        if output:
+            output(line.rstrip())
+        else:
+            print(line, end="", file=sys.stderr)
     pipe.close()
 
 
@@ -854,16 +956,26 @@ def build_standard_command(
 
     command = [
         str(executable.resolve()),
-        "-m", str(model_path.resolve()),
-        "-p", "128,2048",
-        "-n", "128,512",
-        "-r", str(repetitions),
-        "-fitt", str(fit_target_mib),
-        "-fitc", "4096",
-        "-b", "2048",
-        "-ub", "512",
-        "-fa", "auto",
-        "-o", "json",
+        "-m",
+        str(model_path.resolve()),
+        "-p",
+        "128,2048",
+        "-n",
+        "128,512",
+        "-r",
+        str(repetitions),
+        "-fitt",
+        str(fit_target_mib),
+        "-fitc",
+        "4096",
+        "-b",
+        "2048",
+        "-ub",
+        "512",
+        "-fa",
+        "auto",
+        "-o",
+        "json",
         "--progress",
     ]
 
@@ -881,6 +993,8 @@ def run_standard_benchmark(
     threads: int | None = None,
     gpu_layers: str | int | None = "auto",
     fit_target_mib: int = 1024,
+    cancel_requested: Callable[[], bool] | None = None,
+    output: Callable[[str], None] | None = None,
 ) -> LlamaBenchRun:
     command = build_standard_command(
         executable=executable,
@@ -909,24 +1023,37 @@ def run_standard_benchmark(
 
         stderr_thread = threading.Thread(
             target=_stream_stderr,
-            args=(process.stderr, stderr_lines),
+            args=(process.stderr, stderr_lines, output),
             daemon=True,
         )
         stderr_thread.start()
 
-        try:
-            process.wait(timeout=60 * 60 * 3)
-        except subprocess.TimeoutExpired as exc:
-            process.kill()
-            process.wait()
-            stderr_thread.join(timeout=5)
-            diagnostics = "".join(stderr_lines)
-            raise LlamaBenchError(
-                "llama-bench exceeded the three-hour safety timeout.",
-                diagnostics=diagnostics,
-            ) from exc
-        finally:
-            stderr_thread.join(timeout=5)
+        deadline = time.monotonic() + (60 * 60 * 3)
+        while process.poll() is None:
+            if cancel_requested and cancel_requested():
+                process.terminate()
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait()
+                stderr_thread.join(timeout=5)
+                diagnostics = "".join(stderr_lines)
+                raise LlamaBenchCancelled(
+                    "Benchmark cancelled by the user.",
+                    diagnostics=diagnostics,
+                )
+            if time.monotonic() >= deadline:
+                process.kill()
+                process.wait()
+                stderr_thread.join(timeout=5)
+                diagnostics = "".join(stderr_lines)
+                raise LlamaBenchError(
+                    "llama-bench exceeded the three-hour safety timeout.",
+                    diagnostics=diagnostics,
+                )
+            time.sleep(0.2)
+        stderr_thread.join(timeout=5)
 
         stdout_file.seek(0)
         stdout = stdout_file.read()
@@ -948,22 +1075,28 @@ def run_standard_benchmark(
             diagnostics=diagnostics,
         ) from exc
     if not isinstance(rows, list) or not rows:
-        raise LlamaBenchError("llama-bench returned no benchmark rows", diagnostics=stderr)
+        raise LlamaBenchError(
+            "llama-bench returned no benchmark rows", diagnostics=stderr
+        )
 
     details = _configured_details()
     if details:
         configured_path = Path(details.get("llama_bench", ""))
         backend = str(details.get("backend") or "")
-        if configured_path.is_file() and configured_path.resolve() == resolved_executable:
-            if backend and not _rows_match_backend(backend, rows):
-                reported = ", ".join(
-                    sorted({str(row.get("backends") or "unknown") for row in rows})
-                )
-                raise LlamaBenchError(
-                    f"Configured backend '{backend}' was not used by llama-bench "
-                    f"(reported: {reported}). Refusing to save this as an accelerated result.",
-                    diagnostics=stderr,
-                )
+        if (
+            configured_path.is_file()
+            and configured_path.resolve() == resolved_executable
+            and backend
+            and not _rows_match_backend(backend, rows)
+        ):
+            reported = ", ".join(
+                sorted({str(row.get("backends") or "unknown") for row in rows})
+            )
+            raise LlamaBenchError(
+                f"Configured backend '{backend}' was not used by llama-bench "
+                f"(reported: {reported}). Refusing to save this as an accelerated result.",
+                diagnostics=stderr,
+            )
     return LlamaBenchRun(rows=rows, command=command, stdout=stdout, stderr=stderr)
 
 
@@ -981,12 +1114,16 @@ def parse_cases(rows: list[dict[str, Any]]) -> list[BenchmarkCase]:
         else:
             continue
 
-        samples = [float(value) for value in row.get("samples_ts") or [] if float(value) > 0]
+        samples = [
+            float(value) for value in row.get("samples_ts") or [] if float(value) > 0
+        ]
         average = float(row.get("avg_ts") or 0)
         if not samples and average > 0:
             samples = [average]
         if average <= 0 or not samples:
-            raise LlamaBenchError("llama-bench returned an invalid tokens-per-second result")
+            raise LlamaBenchError(
+                "llama-bench returned an invalid tokens-per-second result"
+            )
         cases.append(
             BenchmarkCase(
                 test_type=test_type,
@@ -1003,7 +1140,9 @@ def parse_cases(rows: list[dict[str, Any]]) -> list[BenchmarkCase]:
     return cases
 
 
-def select_case(cases: list[BenchmarkCase], test_type: str, preferred_tokens: int) -> BenchmarkCase:
+def select_case(
+    cases: list[BenchmarkCase], test_type: str, preferred_tokens: int
+) -> BenchmarkCase:
     matching = [case for case in cases if case.test_type == test_type]
     if not matching:
         raise LlamaBenchError(f"No {test_type} result was returned")

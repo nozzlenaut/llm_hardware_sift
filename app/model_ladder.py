@@ -4,12 +4,13 @@ import hashlib
 import json
 import shutil
 import time
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable
 
 import requests
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from .version import USER_AGENT
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_LADDER_FILE = PROJECT_ROOT / "model_ladders" / "qwen3-dense-q4km-v1.json"
@@ -18,6 +19,10 @@ DOWNLOAD_BUFFER_BYTES = 512 * 1024 * 1024
 
 
 class ModelDownloadError(RuntimeError):
+    pass
+
+
+class ModelDownloadCancelled(ModelDownloadError):
     pass
 
 
@@ -39,7 +44,9 @@ class LadderModel(BaseModel):
     @classmethod
     def validate_sha256(cls, value: str) -> str:
         normalized = value.lower().strip()
-        if len(normalized) != 64 or any(char not in "0123456789abcdef" for char in normalized):
+        if len(normalized) != 64 or any(
+            char not in "0123456789abcdef" for char in normalized
+        ):
             raise ValueError("sha256 must be a 64-character hexadecimal hash")
         return normalized
 
@@ -64,11 +71,14 @@ class ModelLadder(BaseModel):
     models: list[LadderModel] = Field(min_length=1)
 
     @model_validator(mode="after")
-    def validate_order(self) -> "ModelLadder":
+    def validate_order(self) -> ModelLadder:
         orders = [model.order for model in self.models]
         if len(orders) != len(set(orders)):
             raise ValueError("model order values must be unique")
-        sizes = [model.parameters_billion for model in sorted(self.models, key=lambda item: item.order)]
+        sizes = [
+            model.parameters_billion
+            for model in sorted(self.models, key=lambda item: item.order)
+        ]
         if sizes != sorted(sizes):
             raise ValueError("models must increase in parameter size")
         return self
@@ -83,21 +93,35 @@ def load_ladder(path: Path | str = DEFAULT_LADDER_FILE) -> ModelLadder:
         payload = json.loads(ladder_path.read_text(encoding="utf-8"))
         return ModelLadder.model_validate(payload)
     except (OSError, ValueError, json.JSONDecodeError) as exc:
-        raise ModelDownloadError(f"Could not load model ladder {ladder_path}: {exc}") from exc
+        raise ModelDownloadError(
+            f"Could not load model ladder {ladder_path}: {exc}"
+        ) from exc
 
 
-def sha256_file(path: Path, chunk_size: int = 4 * 1024 * 1024) -> str:
+def sha256_file(
+    path: Path,
+    chunk_size: int = 4 * 1024 * 1024,
+    cancel_requested: Callable[[], bool] | None = None,
+) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as handle:
         for chunk in iter(lambda: handle.read(chunk_size), b""):
+            if cancel_requested and cancel_requested():
+                raise ModelDownloadCancelled(
+                    f"Verification cancelled for {path.name}. The file was kept for resume."
+                )
             digest.update(chunk)
     return digest.hexdigest()
 
 
-def verify_model_file(path: Path, model: LadderModel) -> bool:
+def verify_model_file(
+    path: Path,
+    model: LadderModel,
+    cancel_requested: Callable[[], bool] | None = None,
+) -> bool:
     if not path.is_file() or path.stat().st_size != model.size_bytes:
         return False
-    return sha256_file(path) == model.sha256
+    return sha256_file(path, cancel_requested=cancel_requested) == model.sha256
 
 
 def _format_bytes(value: int) -> str:
@@ -127,6 +151,8 @@ def download_model(
     *,
     session: requests.Session | None = None,
     progress: Callable[[str], None] = print,
+    progress_bytes: Callable[[int, int], None] | None = None,
+    cancel_requested: Callable[[], bool] | None = None,
 ) -> Path:
     """Download one exact GGUF, resuming a partial file when possible.
 
@@ -138,10 +164,19 @@ def download_model(
     directory.mkdir(parents=True, exist_ok=True)
     destination = directory / model.file_name
     partial = destination.with_suffix(destination.suffix + ".part")
+    is_cancelled = cancel_requested or (lambda: False)
+
+    if is_cancelled():
+        raise ModelDownloadCancelled(
+            f"Download cancelled before {model.display_name} started. "
+            "Any existing partial file was kept for resume."
+        )
 
     if destination.exists():
         progress(f"Verifying cached {model.file_name}...")
-        if verify_model_file(destination, model):
+        if verify_model_file(destination, model, cancel_requested=is_cancelled):
+            if progress_bytes:
+                progress_bytes(model.size_bytes, model.size_bytes)
             progress("Cached file matches the manifest; no download needed.")
             return destination
         invalid_path = destination.with_suffix(destination.suffix + ".invalid")
@@ -150,10 +185,19 @@ def download_model(
         progress(f"Existing file did not match and was moved to {invalid_path.name}.")
 
     existing_bytes = partial.stat().st_size if partial.exists() else 0
+    if progress_bytes:
+        progress_bytes(existing_bytes, model.size_bytes)
     if existing_bytes == model.size_bytes:
         progress(f"Verifying completed partial file for {model.display_name}...")
-        if sha256_file(partial) == model.sha256:
+        if is_cancelled():
+            raise ModelDownloadCancelled(
+                f"Download cancelled before verifying {model.display_name}. "
+                "The completed partial file was kept for resume."
+            )
+        if sha256_file(partial, cancel_requested=is_cancelled) == model.sha256:
             partial.replace(destination)
+            if progress_bytes:
+                progress_bytes(model.size_bytes, model.size_bytes)
             progress(f"Verified model ready: {destination}")
             return destination
         invalid_path = partial.with_suffix(partial.suffix + ".invalid")
@@ -169,7 +213,7 @@ def download_model(
     _ensure_disk_space(directory, model.size_bytes - existing_bytes)
 
     client = session or requests.Session()
-    headers = {"User-Agent": "llm-hardware-sift/0.4.4"}
+    headers = {"User-Agent": USER_AGENT}
     if existing_bytes:
         headers["Range"] = f"bytes={existing_bytes}-"
         progress(
@@ -177,13 +221,19 @@ def download_model(
             f"of {_format_bytes(model.size_bytes)}..."
         )
     else:
-        progress(f"Downloading {model.display_name} ({_format_bytes(model.size_bytes)})...")
+        progress(
+            f"Downloading {model.display_name} ({_format_bytes(model.size_bytes)})..."
+        )
 
     try:
-        response = client.get(model.download_url, stream=True, timeout=(30, 300), headers=headers)
+        response = client.get(
+            model.download_url, stream=True, timeout=(30, 300), headers=headers
+        )
         response.raise_for_status()
     except requests.RequestException as exc:
-        raise ModelDownloadError(f"Download failed for {model.display_name}: {exc}") from exc
+        raise ModelDownloadError(
+            f"Download failed for {model.display_name}: {exc}"
+        ) from exc
 
     append = existing_bytes > 0 and response.status_code == 206
     if existing_bytes and not append:
@@ -195,10 +245,17 @@ def download_model(
     try:
         with response, partial.open(mode) as handle:
             for chunk in response.iter_content(chunk_size=4 * 1024 * 1024):
+                if is_cancelled():
+                    raise ModelDownloadCancelled(
+                        f"Download cancelled for {model.display_name}. "
+                        "The partial file was kept so the next run can resume it."
+                    )
                 if not chunk:
                     continue
                 handle.write(chunk)
                 downloaded += len(chunk)
+                if progress_bytes:
+                    progress_bytes(downloaded, model.size_bytes)
                 now = time.monotonic()
                 if now - last_update >= 1.0:
                     percentage = min(100.0, downloaded / model.size_bytes * 100)
@@ -207,6 +264,8 @@ def download_model(
                         f"{_format_bytes(downloaded)} / {_format_bytes(model.size_bytes)}"
                     )
                     last_update = now
+    except ModelDownloadCancelled:
+        raise
     except (OSError, requests.RequestException) as exc:
         raise ModelDownloadError(
             f"Download was interrupted for {model.display_name}. "
@@ -221,8 +280,13 @@ def download_model(
             "The partial file was kept for inspection or retry."
         )
 
+    if is_cancelled():
+        raise ModelDownloadCancelled(
+            f"Download cancelled before verifying {model.display_name}. "
+            "The completed partial file was kept for resume."
+        )
     progress("Verifying SHA-256...")
-    actual_hash = sha256_file(partial)
+    actual_hash = sha256_file(partial, cancel_requested=is_cancelled)
     if actual_hash != model.sha256:
         invalid_path = partial.with_suffix(partial.suffix + ".invalid")
         invalid_path.unlink(missing_ok=True)
@@ -233,5 +297,7 @@ def download_model(
         )
 
     partial.replace(destination)
+    if progress_bytes:
+        progress_bytes(model.size_bytes, model.size_bytes)
     progress(f"Verified model ready: {destination}")
     return destination

@@ -36,4 +36,7 @@ Raw stdout and stderr are stored under `results/raw/`. They are useful for troub
 
 ## Upload behavior
 
-Version 0.4.1 never uploads automatically. A contributor must explicitly submit a normalized result or open a pull request. Automatic opt-in submission can be added later only after its server and client code are public and documented.
+Version 0.5.0-alpha.1 never uploads automatically. The GUI previews and scans
+normalized JSON, copies only reviewed result and failure records into a clean
+submission folder, and opens the public GitHub issue form. The contributor must
+still drag the JSON files into GitHub and select Submit.

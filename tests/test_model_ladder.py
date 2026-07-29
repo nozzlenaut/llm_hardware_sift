@@ -6,6 +6,7 @@ from pathlib import Path
 from app.model_ladder import (
     DEFAULT_LADDER_FILE,
     LadderModel,
+    ModelDownloadCancelled,
     download_model,
     load_ladder,
     verify_model_file,
@@ -24,7 +25,7 @@ class FakeResponse:
         del chunk_size
         yield self.content
 
-    def __enter__(self) -> "FakeResponse":
+    def __enter__(self) -> FakeResponse:
         return self
 
     def __exit__(self, exc_type, exc, tb) -> None:
@@ -103,3 +104,23 @@ def test_complete_partial_file_is_verified_without_redownload(tmp_path: Path) ->
     assert result.read_bytes() == content
     assert not partial.exists()
     assert session.calls == []
+
+
+def test_cancelled_download_keeps_partial_file(tmp_path: Path) -> None:
+    import pytest
+
+    content = b"partial content"
+    model = tiny_model(content)
+    partial = (tmp_path / model.file_name).with_suffix(".gguf.part")
+    partial.write_bytes(content[:4])
+
+    with pytest.raises(ModelDownloadCancelled):
+        download_model(
+            model,
+            tmp_path,
+            session=FakeSession(content),
+            progress=lambda _: None,
+            cancel_requested=lambda: True,
+        )
+
+    assert partial.read_bytes() == content[:4]
