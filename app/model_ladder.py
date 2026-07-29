@@ -1,0 +1,237 @@
+from __future__ import annotations
+
+import hashlib
+import json
+import shutil
+import time
+from pathlib import Path
+from typing import Callable
+
+import requests
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_LADDER_FILE = PROJECT_ROOT / "model_ladders" / "qwen3-dense-q4km-v1.json"
+DEFAULT_MODEL_DIR = PROJECT_ROOT / "models"
+DOWNLOAD_BUFFER_BYTES = 512 * 1024 * 1024
+
+
+class ModelDownloadError(RuntimeError):
+    pass
+
+
+class LadderModel(BaseModel):
+    model_id: str
+    order: int = Field(ge=1)
+    display_name: str
+    family: str
+    parameters_billion: float = Field(gt=0)
+    quantization: str
+    repository: str
+    revision: str = "main"
+    file_name: str
+    sha256: str
+    size_bytes: int = Field(gt=0)
+    license: str
+
+    @field_validator("sha256")
+    @classmethod
+    def validate_sha256(cls, value: str) -> str:
+        normalized = value.lower().strip()
+        if len(normalized) != 64 or any(char not in "0123456789abcdef" for char in normalized):
+            raise ValueError("sha256 must be a 64-character hexadecimal hash")
+        return normalized
+
+    @property
+    def download_url(self) -> str:
+        return (
+            f"https://huggingface.co/{self.repository}/resolve/"
+            f"{self.revision}/{self.file_name}?download=true"
+        )
+
+    @property
+    def source_page(self) -> str:
+        return f"https://huggingface.co/{self.repository}/blob/{self.revision}/{self.file_name}"
+
+
+class ModelLadder(BaseModel):
+    ladder_id: str
+    version: str
+    title: str
+    description: str
+    architecture: str = "dense"
+    models: list[LadderModel] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def validate_order(self) -> "ModelLadder":
+        orders = [model.order for model in self.models]
+        if len(orders) != len(set(orders)):
+            raise ValueError("model order values must be unique")
+        sizes = [model.parameters_billion for model in sorted(self.models, key=lambda item: item.order)]
+        if sizes != sorted(sizes):
+            raise ValueError("models must increase in parameter size")
+        return self
+
+    def ordered_models(self) -> list[LadderModel]:
+        return sorted(self.models, key=lambda model: model.order)
+
+
+def load_ladder(path: Path | str = DEFAULT_LADDER_FILE) -> ModelLadder:
+    ladder_path = Path(path)
+    try:
+        payload = json.loads(ladder_path.read_text(encoding="utf-8"))
+        return ModelLadder.model_validate(payload)
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        raise ModelDownloadError(f"Could not load model ladder {ladder_path}: {exc}") from exc
+
+
+def sha256_file(path: Path, chunk_size: int = 4 * 1024 * 1024) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(chunk_size), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def verify_model_file(path: Path, model: LadderModel) -> bool:
+    if not path.is_file() or path.stat().st_size != model.size_bytes:
+        return False
+    return sha256_file(path) == model.sha256
+
+
+def _format_bytes(value: int) -> str:
+    units = ("B", "KiB", "MiB", "GiB", "TiB")
+    amount = float(value)
+    for unit in units:
+        if amount < 1024 or unit == units[-1]:
+            return f"{amount:.1f} {unit}"
+        amount /= 1024
+    return f"{value} B"
+
+
+def _ensure_disk_space(directory: Path, required_bytes: int) -> None:
+    directory.mkdir(parents=True, exist_ok=True)
+    free_bytes = shutil.disk_usage(directory).free
+    if free_bytes < required_bytes + DOWNLOAD_BUFFER_BYTES:
+        raise ModelDownloadError(
+            "Not enough free disk space. "
+            f"Need about {_format_bytes(required_bytes + DOWNLOAD_BUFFER_BYTES)}, "
+            f"but {_format_bytes(free_bytes)} is available."
+        )
+
+
+def download_model(
+    model: LadderModel,
+    model_dir: Path | str = DEFAULT_MODEL_DIR,
+    *,
+    session: requests.Session | None = None,
+    progress: Callable[[str], None] = print,
+) -> Path:
+    """Download one exact GGUF, resuming a partial file when possible.
+
+    The final file is accepted only when both the byte size and SHA-256 hash match
+    the public model-ladder manifest.
+    """
+
+    directory = Path(model_dir)
+    directory.mkdir(parents=True, exist_ok=True)
+    destination = directory / model.file_name
+    partial = destination.with_suffix(destination.suffix + ".part")
+
+    if destination.exists():
+        progress(f"Verifying cached {model.file_name}...")
+        if verify_model_file(destination, model):
+            progress("Cached file matches the manifest; no download needed.")
+            return destination
+        invalid_path = destination.with_suffix(destination.suffix + ".invalid")
+        invalid_path.unlink(missing_ok=True)
+        destination.replace(invalid_path)
+        progress(f"Existing file did not match and was moved to {invalid_path.name}.")
+
+    existing_bytes = partial.stat().st_size if partial.exists() else 0
+    if existing_bytes == model.size_bytes:
+        progress(f"Verifying completed partial file for {model.display_name}...")
+        if sha256_file(partial) == model.sha256:
+            partial.replace(destination)
+            progress(f"Verified model ready: {destination}")
+            return destination
+        invalid_path = partial.with_suffix(partial.suffix + ".invalid")
+        invalid_path.unlink(missing_ok=True)
+        partial.replace(invalid_path)
+        raise ModelDownloadError(
+            f"SHA-256 mismatch for {model.display_name}. "
+            f"The completed partial file was quarantined as {invalid_path.name}."
+        )
+    if existing_bytes > model.size_bytes:
+        partial.unlink()
+        existing_bytes = 0
+    _ensure_disk_space(directory, model.size_bytes - existing_bytes)
+
+    client = session or requests.Session()
+    headers = {"User-Agent": "llm-hardware-sift/0.4.4"}
+    if existing_bytes:
+        headers["Range"] = f"bytes={existing_bytes}-"
+        progress(
+            f"Resuming {model.display_name} at {_format_bytes(existing_bytes)} "
+            f"of {_format_bytes(model.size_bytes)}..."
+        )
+    else:
+        progress(f"Downloading {model.display_name} ({_format_bytes(model.size_bytes)})...")
+
+    try:
+        response = client.get(model.download_url, stream=True, timeout=(30, 300), headers=headers)
+        response.raise_for_status()
+    except requests.RequestException as exc:
+        raise ModelDownloadError(f"Download failed for {model.display_name}: {exc}") from exc
+
+    append = existing_bytes > 0 and response.status_code == 206
+    if existing_bytes and not append:
+        existing_bytes = 0
+    mode = "ab" if append else "wb"
+
+    downloaded = existing_bytes
+    last_update = 0.0
+    try:
+        with response, partial.open(mode) as handle:
+            for chunk in response.iter_content(chunk_size=4 * 1024 * 1024):
+                if not chunk:
+                    continue
+                handle.write(chunk)
+                downloaded += len(chunk)
+                now = time.monotonic()
+                if now - last_update >= 1.0:
+                    percentage = min(100.0, downloaded / model.size_bytes * 100)
+                    progress(
+                        f"  {percentage:5.1f}%  "
+                        f"{_format_bytes(downloaded)} / {_format_bytes(model.size_bytes)}"
+                    )
+                    last_update = now
+    except (OSError, requests.RequestException) as exc:
+        raise ModelDownloadError(
+            f"Download was interrupted for {model.display_name}. "
+            "The partial file was kept so the next run can resume it. "
+            f"Details: {exc}"
+        ) from exc
+
+    if partial.stat().st_size != model.size_bytes:
+        raise ModelDownloadError(
+            f"Downloaded size mismatch for {model.display_name}: "
+            f"expected {model.size_bytes}, got {partial.stat().st_size}. "
+            "The partial file was kept for inspection or retry."
+        )
+
+    progress("Verifying SHA-256...")
+    actual_hash = sha256_file(partial)
+    if actual_hash != model.sha256:
+        invalid_path = partial.with_suffix(partial.suffix + ".invalid")
+        invalid_path.unlink(missing_ok=True)
+        partial.replace(invalid_path)
+        raise ModelDownloadError(
+            f"SHA-256 mismatch for {model.display_name}. Expected {model.sha256}, "
+            f"got {actual_hash}. The file was quarantined as {invalid_path.name}."
+        )
+
+    partial.replace(destination)
+    progress(f"Verified model ready: {destination}")
+    return destination

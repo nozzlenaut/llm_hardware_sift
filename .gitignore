@@ -1,0 +1,19 @@
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+models/
+tools/
+data/results.jsonl
+data/failures.jsonl
+*.gguf
+*.gguf.part
+*.gguf.invalid
+
+# Runtime output stays local by default. Keep only repository guidance/schema files.
+results/*
+!results/README.md
+!results/schema/
+!results/schema/**
+!results/submissions/
+!results/submissions/.gitkeep

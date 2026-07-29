@@ -1,0 +1,17 @@
+{
+  "profile_id": "standard-v1",
+  "description": "Standard llama-bench comparison profile for exact-file hardware comparisons",
+  "repetitions": 3,
+  "aggregation": "median",
+  "prompt_processing_tokens": [128, 2048],
+  "text_generation_tokens": [128, 512],
+  "summary_prompt_tokens": 2048,
+  "summary_generation_tokens": 128,
+  "context_length": 4096,
+  "batch_size": 2048,
+  "ubatch_size": 512,
+  "gpu_layers": "auto",
+  "fit_target_mib": 1024,
+  "fit_context_tokens": 4096,
+  "flash_attention": "auto"
+}

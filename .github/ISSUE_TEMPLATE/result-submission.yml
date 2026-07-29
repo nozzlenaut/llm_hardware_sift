@@ -1,0 +1,42 @@
+name: Test result submission
+description: Submit normalized LLM Hardware Sift result JSON for review
+title: "Result submission: "
+labels: ["result-submission"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Attach only normalized result/failure JSON files. Do not attach `results/raw/` logs. Nothing is uploaded automatically by the app.
+  - type: input
+    id: device
+    attributes:
+      label: Device summary
+      description: Example: ASUS ROG Ally, Ryzen Z1 Extreme, 16 GB shared memory, Vulkan
+      placeholder: Device, processor/accelerator, memory, backend
+    validations:
+      required: true
+  - type: dropdown
+    id: run_type
+    attributes:
+      label: Run type
+      options:
+        - Standardized profile
+        - Nonstandard/manual experiment
+    validations:
+      required: true
+  - type: textarea
+    id: files
+    attributes:
+      label: Normalized JSON files
+      description: Drag the result JSON files into this box. Do not paste raw diagnostics.
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy review
+      options:
+        - label: I reviewed the files and they contain no username, hostname, serial number, MAC address, IP address, or full local path.
+          required: true
+        - label: I understand the submitted hardware and benchmark data will be public.
+          required: true

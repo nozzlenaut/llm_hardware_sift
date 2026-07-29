@@ -1,0 +1,60 @@
+{
+  "schema_version": "1.2",
+  "result_id": "11111111-1111-4111-8111-111111111111",
+  "created_at": "2026-07-28T12:00:00Z",
+  "profile_id": "standard-v1",
+  "source": "standardized",
+  "hardware": {
+    "cpu": "AMD Ryzen Z1 Extreme",
+    "gpu": ["AMD Radeon Graphics"],
+    "ram_gb": 16.0,
+    "os": "Windows 11",
+    "architecture": "AMD64"
+  },
+  "model": {
+    "name": "Qwen3 4B Q4_K_M",
+    "file_name": "Qwen3-4B-Q4_K_M.gguf",
+    "file_sha256": "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5",
+    "quantization": "Q4_K_M",
+    "parameters_billion": 4.0,
+    "file_size_bytes": 2497280256,
+    "ladder_model_id": "qwen3-4b-q4km",
+    "source_repository": "Qwen/Qwen3-4B-GGUF",
+    "source_revision": "main",
+    "source_page": "https://huggingface.co/Qwen/Qwen3-4B-GGUF/blob/main/Qwen3-4B-Q4_K_M.gguf",
+    "license": "Apache-2.0"
+  },
+  "runtime": {
+    "backend": "llama.cpp/Vulkan",
+    "backend_version": "b10156",
+    "runner_version": "0.4.1",
+    "context_length": 4096,
+    "gpu_layers": 37,
+    "gpu_layer_policy": "auto-fit",
+    "fit_target_mib": 1024,
+    "threads": 8,
+    "batch_size": 2048,
+    "ubatch_size": 512,
+    "devices": "AMD Radeon Graphics",
+    "build_commit": "example",
+    "build_number": 10156,
+    "command": [
+      "llama-bench.exe",
+      "-m",
+      "<MODEL_FILE>/Qwen3-4B-Q4_K_M.gguf",
+      "-ngl",
+      "auto"
+    ]
+  },
+  "metrics": {
+    "prompt_tokens_per_second": 500.0,
+    "generation_tokens_per_second": 25.0,
+    "time_to_first_token_ms": null,
+    "prompt_tokens": 2048,
+    "generated_tokens": 128,
+    "repetitions": 3,
+    "aggregation": "median",
+    "tests": []
+  },
+  "notes": "Example only"
+}

@@ -1,1 +1,210 @@
-# llm_hardware_sift
+# LLM Hardware Sift
+
+LLM Hardware Sift is an open-source benchmark dataset for comparing how different computers run the **same exact local LLM model files under the same settings**.
+
+Its main purpose is hardware-upgrade comparison:
+
+> Benchmark the machine you have, then compare it with the hardware you are considering.
+
+## Initial validation dataset
+
+Median text-generation speed (`tg128`) from the exact same Qwen3 Q4_K_M ladder and `standard-v1` profile:
+
+| Model | RTX 3060 12 GB (CUDA) | ROG Ally Z1 Extreme (Vulkan) | MacBook Air M2 8 GB (Metal) | Raspberry Pi 5 8 GB (CPU) |
+|---|---:|---:|---:|---:|
+| 0.6B | 327.10 tok/s | 165.95 tok/s | 48.80 tok/s | 25.47 tok/s |
+| 1.7B | 198.31 tok/s | 68.06 tok/s | 22.43 tok/s | 9.46 tok/s |
+| 4B | 97.58 tok/s | 30.67 tok/s | 10.20 tok/s | 3.72 tok/s |
+| 8B | 61.70 tok/s | 17.16 tok/s | Standard benchmark failed | System reboot during benchmark |
+| 14B | 35.50 tok/s | 9.44 tok/s | Not reached | Not reached |
+| 32B | 2.40 tok/s | Out of device memory | Not reached | Not reached |
+
+These are early internal validation runs. They prove the cross-platform workflow and capacity-boundary recording; the ROG Ally will be rerun through the first GUI build as the initial repeatability and submission test.
+
+The project does **not** create an overall score or decide whether a result is good. It records the raw measurements so people can sort, filter, and compare by what matters to them.
+
+## Why this exists
+
+Local LLM hardware discussions often reduce complicated comparisons to statements such as “that machine is slow” or “anything under 50 tokens per second is unusable.” Those claims may use different models, quantizations, backends, contexts, and expectations.
+
+LLM Hardware Sift uses:
+
+- the same hash-pinned GGUF files
+- the same quantization
+- the same ordered model ladder
+- the same llama-bench profile
+- the same repetitions and aggregation
+- detailed hardware and runtime metadata
+
+That makes it possible to see both **how much faster an upgrade is** and **which larger model tiers it unlocks**.
+
+## Built for more than single-GPU systems
+
+**LLM Hardware Sift is designed to compare the full range of hardware people actually use for local LLMs.**
+
+That includes discrete GPUs, integrated AMD APUs, Apple Silicon, CPU-only machines, handheld PCs, multi-GPU systems, and dedicated AI appliances. On integrated systems, the exact APU or chip is a primary field—not a generic label such as “AMD Radeon Graphics.”
+
+## Current status: v0.4.4 command-line validation build
+
+Version 0.4.4 supports Windows, Apple Silicon macOS, and Linux x86_64/ARM64, including Raspberry Pi hardware detection:
+
+- downloads official llama.cpp CPU/Vulkan archives on Linux x86_64 and ARM64
+- falls back to a native Linux source build when a prebuilt is incompatible
+- records Raspberry Pi model, Broadcom chipset, Cortex CPU, VideoCore GPU, RAM, and OS
+- records Windows manufacturer/model and friendly CPU names through CIM
+- retains native Apple Silicon Metal setup and Rosetta rejection
+- validates the configured accelerator so a GPU run cannot silently become CPU-only
+- keeps the exact same standardized model ladder and default benchmark profile everywhere
+
+The runner downloads one model at a time, verifies its byte size and SHA-256 hash, benchmarks it, saves a readable JSON result, and deletes the model by default before moving upward.
+
+**Nothing is uploaded automatically.** Results remain local unless the user explicitly submits them or opens a pull request.
+
+## First run on Apple Silicon Mac
+
+Requires a native ARM64 Python 3.10 or newer. In Terminal:
+
+```bash
+cd ~/Projects/llm-hardware-sift
+python3 -m venv .venv
+./.venv/bin/python -m pip install --upgrade pip
+./.venv/bin/python -m pip install -e ".[dev]"
+./.venv/bin/python -m pytest
+./.venv/bin/python -m app.runner setup-llama --backend metal
+./.venv/bin/python -m app.runner doctor
+./.venv/bin/python -m app.runner benchmark-suite
+```
+
+Or run the readable setup helper:
+
+```bash
+./scripts/setup-macos.sh
+```
+
+`doctor` should list the Apple chip/Metal device before any model downloads begin.
+
+## First run on Windows
+
+PowerShell activation is optional. Calling the virtual environment's Python directly avoids execution-policy problems:
+
+```powershell
+cd C:\Projects\llm-hardware-sift
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+.\.venv\Scripts\python.exe -m pytest
+```
+
+Install the appropriate official llama.cpp backend:
+
+```powershell
+# AMD/Intel integrated graphics
+.\.venv\Scripts\python.exe -m app.runner setup-llama --backend vulkan
+
+# NVIDIA CUDA 12 system
+.\.venv\Scripts\python.exe -m app.runner setup-llama --backend cuda12
+```
+
+Then:
+
+```powershell
+.\.venv\Scripts\python.exe -m app.runner doctor
+.\.venv\Scripts\python.exe -m app.runner benchmark-suite
+```
+
+## Ordered model ladder
+
+The default ladder is:
+
+1. Qwen3 0.6B Q4_K_M
+2. Qwen3 1.7B Q4_K_M
+3. Qwen3 4B Q4_K_M
+4. Qwen3 8B Q4_K_M
+5. Qwen3 14B Q4_K_M
+6. Qwen3 32B Q4_K_M
+
+The behavior is intentionally sequential:
+
+```text
+download the smallest exact file
+→ verify SHA-256
+→ benchmark
+→ save result
+→ delete the model by default
+→ download the next size
+```
+
+Interrupted `.part` files remain so a later run can resume. Keep verified models for GPU swaps or repeat tests with:
+
+```text
+llm-sift benchmark-suite --keep-models
+```
+
+Start or stop at a selected tier:
+
+```text
+llm-sift benchmark-suite --start-at qwen3-14b-q4km
+llm-sift benchmark-suite --max-model qwen3-8b-q4km
+```
+
+## Standard benchmark profile
+
+`standard-v1` runs:
+
+- prompt processing: 128 and 2,048 tokens
+- text generation: 128 and 512 tokens
+- three repetitions
+- median summary values
+- 4,096-token fit context
+- batch 2,048; micro-batch 512
+- automatic flash attention
+- automatic layer fitting with a 1,024 MiB free-device-memory target
+
+The headline values are median `pp2048` and median `tg128`. Individual samples remain in the result JSON.
+
+## Transparency and privacy
+
+- No hidden telemetry.
+- No automatic upload.
+- No usernames, computer names, serial numbers, MAC addresses, or full local paths in shareable results.
+- Model files are never committed to the repository.
+- Exact model sources and hashes live in readable JSON manifests.
+- Benchmark commands, parsing, validation, and future aggregation remain public and auditable.
+
+See [Privacy](docs/PRIVACY.md), [Methodology](docs/METHODOLOGY.md), [Roadmap](ROADMAP.md), and [Contributing](CONTRIBUTING.md).
+
+## Repository layout
+
+```text
+app/                    runner, downloader, parser, API, schemas
+benchmark_profiles/     locked test settings
+model_ladders/          exact model files, order, sizes, hashes
+models/                 temporary downloads; ignored by Git
+results/                local results; ignored by Git
+scripts/                readable setup helpers
+tools/                  downloaded llama.cpp builds; ignored by Git
+docs/                   methodology and privacy documentation
+tests/                  offline tests
+```
+
+## License
+
+The project code is MIT licensed. Downloaded model files are not part of this repository and remain under the license declared by their source repository.
+
+## Linux and Raspberry Pi
+
+Linux x86_64 and ARM64 are supported with official llama.cpp CPU and Vulkan archives.
+For a Raspberry Pi comparison, use a 64-bit OS and the CPU backend:
+
+```bash
+sudo apt update
+sudo apt install -y python3-venv
+chmod +x scripts/setup-linux.sh
+./scripts/setup-linux.sh
+./.venv/bin/python -m app.runner benchmark-suite
+```
+
+The runner records Raspberry Pi model, Broadcom chipset, Cortex CPU, VideoCore GPU,
+usable RAM, operating system, and ARM64 architecture when those fields are exposed by
+Linux. Start with the CPU backend for a dependable baseline. Vulkan can be tested as an
+additional result, with the backend kept visible so CPU and Vulkan runs are never merged.

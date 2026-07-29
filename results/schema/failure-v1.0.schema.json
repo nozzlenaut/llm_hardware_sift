@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/OWNER/llm-hardware-sift/blob/main/results/schema/failure-v1.0.schema.json",
+  "title": "LLM Hardware Sift failure record v1.0",
+  "type": "object",
+  "required": ["schema_version", "failure_id", "created_at", "profile_id", "ladder_id", "hardware", "model", "stage", "reason", "error_summary"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "failure_id": {"type": "string", "format": "uuid"},
+    "created_at": {"type": "string", "format": "date-time"},
+    "profile_id": {"type": "string"},
+    "ladder_id": {"type": "string"},
+    "hardware": {"type": "object"},
+    "model": {"type": "object"},
+    "stage": {"type": "string"},
+    "reason": {"type": "string"},
+    "error_summary": {"type": "string"}
+  },
+  "additionalProperties": true
+}

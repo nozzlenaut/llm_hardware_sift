@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/OWNER/llm-hardware-sift/blob/main/results/schema/result-v1.2.schema.json",
+  "title": "LLM Hardware Sift standardized result v1.2",
+  "type": "object",
+  "required": ["schema_version", "result_id", "created_at", "profile_id", "source", "hardware", "model", "runtime", "metrics"],
+  "properties": {
+    "schema_version": {"const": "1.2"},
+    "result_id": {"type": "string", "format": "uuid"},
+    "created_at": {"type": "string", "format": "date-time"},
+    "profile_id": {"type": "string", "minLength": 1},
+    "source": {"type": "string", "enum": ["standardized", "nonstandard"]},
+    "hardware": {
+      "type": "object",
+      "required": ["cpu", "gpu", "ram_gb", "os", "architecture"],
+      "properties": {
+        "cpu": {"type": "string"},
+        "gpu": {"type": "array", "items": {"type": "string"}},
+        "ram_gb": {"type": "number", "minimum": 0},
+        "os": {"type": "string"},
+        "architecture": {"type": "string"},
+        "device_model": {"type": ["string", "null"]},
+        "device_identifier": {"type": ["string", "null"]},
+        "chipset": {"type": ["string", "null"]},
+        "installed_ram_gb": {"type": ["number", "null"], "minimum": 0},
+        "usable_ram_gb": {"type": ["number", "null"], "minimum": 0},
+        "memory_type": {"type": ["string", "null"]}
+      },
+      "additionalProperties": true
+    },
+    "model": {
+      "type": "object",
+      "required": ["name", "file_name", "file_sha256", "quantization", "parameters_billion", "file_size_bytes", "ladder_model_id"],
+      "properties": {
+        "name": {"type": "string"},
+        "file_name": {"type": "string"},
+        "file_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "quantization": {"type": "string"},
+        "parameters_billion": {"type": "number", "minimum": 0},
+        "file_size_bytes": {"type": "integer", "minimum": 1},
+        "ladder_model_id": {"type": "string"},
+        "source_repository": {"type": "string"},
+        "source_revision": {"type": "string"},
+        "source_page": {"type": "string"},
+        "license": {"type": "string"}
+      },
+      "additionalProperties": true
+    },
+    "runtime": {
+      "type": "object",
+      "required": ["backend", "runner_version", "context_length", "batch_size", "ubatch_size", "command"],
+      "properties": {
+        "backend": {"type": "string"},
+        "backend_version": {"type": "string"},
+        "runner_version": {"type": "string"},
+        "context_length": {"type": "integer", "minimum": 1},
+        "gpu_layers": {"type": "integer"},
+        "gpu_layer_policy": {"type": "string"},
+        "fit_target_mib": {"type": "integer", "minimum": 0},
+        "threads": {"type": "integer", "minimum": 1},
+        "batch_size": {"type": "integer", "minimum": 1},
+        "ubatch_size": {"type": "integer", "minimum": 1},
+        "devices": {"type": "string"},
+        "build_commit": {"type": "string"},
+        "build_number": {"type": ["integer", "null"]},
+        "command": {"type": "array", "items": {"type": "string"}}
+      },
+      "additionalProperties": true
+    },
+    "metrics": {
+      "type": "object",
+      "required": ["prompt_tokens_per_second", "generation_tokens_per_second", "prompt_tokens", "generated_tokens", "repetitions", "aggregation", "tests"],
+      "properties": {
+        "prompt_tokens_per_second": {"type": "number", "minimum": 0},
+        "generation_tokens_per_second": {"type": "number", "minimum": 0},
+        "time_to_first_token_ms": {"type": ["number", "null"], "minimum": 0},
+        "prompt_tokens": {"type": "integer", "minimum": 1},
+        "generated_tokens": {"type": "integer", "minimum": 1},
+        "repetitions": {"type": "integer", "minimum": 1},
+        "aggregation": {"type": "string"},
+        "tests": {"type": "array", "minItems": 1, "items": {"type": "object"}}
+      },
+      "additionalProperties": true
+    },
+    "notes": {"type": "string"}
+  },
+  "additionalProperties": true
+}
